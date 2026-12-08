@@ -1,0 +1,175 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf16"
+	"unicode/utf8"
+)
+
+func shortTime(rfc string) string {
+	t, err := time.Parse(time.RFC3339, rfc)
+	if err != nil {
+		return rfc
+	}
+	return t.Local().Format("01-02 15:04")
+}
+
+func ago(rfc string) string {
+	t, err := time.Parse(time.RFC3339, rfc)
+	if err != nil {
+		return rfc
+	}
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return "방금"
+	case d < time.Hour:
+		return fmt.Sprintf("%d분 전", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%d시간 전", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%d일 전", int(d.Hours()/24))
+	}
+}
+
+func toLabel(to []string) string {
+	if len(to) == 0 {
+		return "all"
+	}
+	return strings.Join(to, ",")
+}
+
+// lookupFn 은 글 번호로 글을 찾는다(답글 대상 제목 표시용). 없으면 nil.
+type lookupFn func(id int) *Message
+
+func (s *Store) lookup() lookupFn {
+	cache := map[int]*Message{}
+	return func(id int) *Message {
+		if m, ok := cache[id]; ok {
+			return m
+		}
+		m, err := s.loadMessage(id)
+		if err != nil {
+			m = nil
+		}
+		cache[id] = m
+		return m
+	}
+}
+
+func indentLines(text, prefix string) string {
+	if prefix == "" {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		lines[i] = prefix + l
+	}
+	return strings.Join(lines, "\n")
+}
+
+// printMessage 는 글 하나를 출력한다. me 가 있으면 다음에 할 일을 명령 예시로 덧붙인다.
+func printMessage(m Message, me *Member, find lookupFn, indent string) {
+	w := stdout
+	fmt.Fprintf(w, "%s=== #%d [%s] %s → %s · %s\n", indent, m.ID, m.Kind, m.From, toLabel(m.To), shortTime(m.Time))
+	var parent *Message
+	if m.ReplyTo != 0 && find != nil {
+		parent = find(m.ReplyTo)
+	}
+	if m.ReplyTo != 0 {
+		if parent != nil {
+			label := parent.Title
+			if label == "" {
+				label = firstLine(parent.Body, 40)
+			}
+			fmt.Fprintf(w, "%s대상: #%d 「%s」 (%s)\n", indent, parent.ID, label, parent.From)
+		} else {
+			fmt.Fprintf(w, "%s대상: #%d\n", indent, m.ReplyTo)
+		}
+	}
+	if m.Title != "" {
+		fmt.Fprintf(w, "%s제목: %s\n", indent, m.Title)
+	}
+	if len(m.Files) > 0 {
+		fmt.Fprintf(w, "%s파일: %s\n", indent, strings.Join(m.Files, ", "))
+	}
+	if m.Body != "" {
+		fmt.Fprintln(w, indentLines(m.Body, indent+"  "))
+	}
+	if me != nil {
+		if h := hintFor(m, me, parent); h != "" {
+			fmt.Fprintln(w, indentLines(h, indent))
+		}
+	}
+	fmt.Fprintln(w)
+}
+
+// hintFor 는 받은 글 종류에 따라 프로토콜상 다음 행동을 명령 예시로 알려 준다.
+func hintFor(m Message, me *Member, parent *Message) string {
+	id := me.ID
+	switch m.Kind {
+	case KindWork:
+		if m.From != id {
+			return fmt.Sprintf("→ 파일을 직접 읽고 검토한 뒤 피드백:\n   agora reply %d --as %s --kind feedback --body-file <파일> [--lesson \"앞으로 지킬 점\"]", m.ID, id)
+		}
+	case KindFeedback:
+		if parent != nil && parent.From == id {
+			return fmt.Sprintf("→ 반영하거나 근거를 들어 반박: agora reply %d --as %s --body \"...\"\n→ 모두 처리했으면: agora resolve %d --as %s --body \"처리 요약\"", m.ID, id, m.Thread, id)
+		}
+	case KindQuestion:
+		return fmt.Sprintf("→ 답변: agora reply %d --as %s --kind answer --body \"...\"", m.ID, id)
+	case KindLesson:
+		return fmt.Sprintf("→ 앞으로의 작업에 반영하세요. 전체 교훈: agora lessons --as %s", id)
+	case KindAnswer, KindReply:
+		return fmt.Sprintf("→ 추가로 할 말이 있을 때만 답글: agora reply %d --as %s --body \"...\"", m.ID, id)
+	}
+	return ""
+}
+
+func firstLine(s string, max int) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	if utf8.RuneCountInString(s) > max {
+		r := []rune(s)
+		s = string(r[:max]) + "…"
+	}
+	return s
+}
+
+// decodeText 는 파일·표준입력으로 받은 본문을 UTF-8 문자열로 바꾼다.
+// Windows PowerShell 5.1 의 Out-File 은 UTF-16LE(BOM) 로 쓰므로 BOM 을 보고 변환하고,
+// BOM 없는 UTF-8 이 아니면(예: CP949) 한글이 깨지지 않도록 오류로 알린다.
+func decodeText(b []byte) (string, error) {
+	var s string
+	switch {
+	case len(b) >= 2 && b[0] == 0xFF && b[1] == 0xFE:
+		s = decodeUTF16(b[2:], false)
+	case len(b) >= 2 && b[0] == 0xFE && b[1] == 0xFF:
+		s = decodeUTF16(b[2:], true)
+	case len(b) >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF:
+		s = string(b[3:])
+	default:
+		if !utf8.Valid(b) {
+			return "", fmt.Errorf("본문이 UTF-8 이 아닙니다. 파일을 UTF-8 로 저장하거나 --body 로 직접 넘기세요")
+		}
+		s = string(b)
+	}
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	return strings.TrimRight(s, " \t\r\n"), nil
+}
+
+func decodeUTF16(b []byte, bigEndian bool) string {
+	u := make([]uint16, 0, len(b)/2)
+	for i := 0; i+1 < len(b); i += 2 {
+		if bigEndian {
+			u = append(u, uint16(b[i])<<8|uint16(b[i+1]))
+		} else {
+			u = append(u, uint16(b[i+1])<<8|uint16(b[i]))
+		}
+	}
+	return string(utf16.Decode(u))
+}

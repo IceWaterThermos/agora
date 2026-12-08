@@ -1,0 +1,2 @@
+# Windows 에서 클론해도 소스와 PROTOCOL.md(go:embed 로 실행 파일에 들어감)가 LF 로 유지되게 한다.
+* text=auto eol=lf
