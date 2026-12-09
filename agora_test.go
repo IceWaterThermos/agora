@@ -103,6 +103,13 @@ func TestIsForMe(t *testing.T) {
 		{"다른 대상", Message{From: a.ID, To: []string{"gemini"}, Kind: KindWork}, b, false},
 		{"접두어만 겹치는 모델은 아님", Message{From: a.ID, To: []string{"gpt-5"}, Kind: KindWork}, &Member{ID: "gpt-50@x", Model: "gpt-50"}, false},
 		{"해결 처리는 깨우지 않음", Message{From: a.ID, Kind: KindResolve}, b, false},
+		// 방: 방 정보가 없는 글·참가자는 main 으로 본다(이전 버전 게시판 호환).
+		{"다른 방의 글은 안 받음", Message{From: a.ID, Room: "seo", Kind: KindWork}, b, false},
+		{"main 방 글은 방 정보 없는 참가자가 받음", Message{From: a.ID, Room: RoomMain, Kind: KindWork}, b, true},
+		{"모든 방 공지는 받음", Message{From: a.ID, Room: RoomAll, Kind: KindNote}, b, true},
+		{"내 ID 를 정확히 지정하면 다른 방이어도 받음", Message{From: a.ID, Room: "seo", To: []string{b.ID}, Kind: KindAnswer}, b, true},
+		{"계열 지정은 방을 넘지 않음", Message{From: a.ID, Room: "seo", To: []string{"gpt"}, Kind: KindFeedback}, b, false},
+		{"모든 방 참가자는 어느 방 글이든 받음", Message{From: a.ID, Room: "perf", Kind: KindWork}, &Member{ID: "human@me", Model: "human", Rooms: []string{RoomAll}}, true},
 	}
 	for _, c := range cases {
 		if got := isForMe(c.msg, c.me); got != c.want {
@@ -177,16 +184,168 @@ func TestUpsertBlockKeepsContentAndIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestParseRoomName(t *testing.T) {
+	for raw, want := range map[string]string{"SEO": "seo", "SEO/GEO": "seo-geo", " perf_v2 ": "perf_v2", `..\..\x`: "x"} {
+		if got, err := parseRoomName(raw, false); err != nil || got != want {
+			t.Errorf("parseRoomName(%q) = %q, %v (기대 %q)", raw, got, err, want)
+		}
+	}
+	for _, raw := range []string{"", "한글방", "..", "all", "*", "con", "nul.txt", strings.Repeat("a", 41)} {
+		if got, err := parseRoomName(raw, false); err == nil {
+			t.Errorf("parseRoomName(%q) 는 오류여야 함: %q", raw, got)
+		}
+	}
+	if got, err := parseRoomName("*", true); err != nil || got != RoomAll {
+		t.Errorf("allowAll 이면 * 는 all: %q %v", got, err)
+	}
+}
+
+// 백그라운드 wait 처럼 오래 도는 명령이 시작 때 읽은 참가자 정보로 저장해도,
+// 그사이 다른 명령이 바꾼 참가 방과 더 앞선 읽음 위치를 되돌리지 않아야 한다.
+func TestTouchKeepsConcurrentMemberChanges(t *testing.T) {
+	s, _ := newTestStore(t)
+	if err := s.saveMember(&Member{ID: "a@1", Model: "a", Rooms: []string{RoomMain}, Cursor: 3}); err != nil {
+		t.Fatal(err)
+	}
+	stale, _ := s.loadMember("a@1")
+	if _, err := s.updateMember("a@1", func(f *Member) error { f.Rooms = append(f.Rooms, "seo"); f.Cursor = 9; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	stale.Cursor = 5
+	if err := touch(s, stale); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.loadMember("a@1")
+	if strings.Join(got.Rooms, ",") != "main,seo" || got.Cursor != 9 {
+		t.Fatalf("다른 명령의 변경이 덮어써짐: rooms=%v cursor=%d", got.Rooms, got.Cursor)
+	}
+}
+
 // runCLI 는 명령을 실행하고 표준 출력을 돌려준다.
 func runCLI(t *testing.T, dir string, args ...string) string {
 	t.Helper()
+	out, err := runCLIErr(dir, args...)
+	if err != nil {
+		t.Fatalf("agora %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+	return out
+}
+
+// runCLIErr 는 실패가 예상되는 명령용이다. 표준 출력과 오류를 돌려준다.
+func runCLIErr(dir string, args ...string) (string, error) {
 	var buf bytes.Buffer
 	stdout = &buf
 	defer func() { stdout = os.Stdout }()
-	if err := run(append(args, "--dir", dir)); err != nil {
-		t.Fatalf("agora %s: %v\n%s", strings.Join(args, " "), err, buf.String())
+	err := run(append(args, "--dir", dir))
+	return buf.String(), err
+}
+
+func mustContain(t *testing.T, what, out string, subs ...string) {
+	t.Helper()
+	for _, sub := range subs {
+		if !strings.Contains(out, sub) {
+			t.Fatalf("%s: %q 가 없음\n%s", what, sub, out)
+		}
 	}
-	return buf.String()
+}
+
+func mustNotContain(t *testing.T, what, out string, subs ...string) {
+	t.Helper()
+	for _, sub := range subs {
+		if strings.Contains(out, sub) {
+			t.Fatalf("%s: %q 가 있으면 안 됨\n%s", what, sub, out)
+		}
+	}
+}
+
+func mustFail(t *testing.T, what, dir, wantErr string, args ...string) {
+	t.Helper()
+	_, err := runCLIErr(dir, args...)
+	if err == nil || !strings.Contains(err.Error(), wantErr) {
+		t.Fatalf("%s: 오류 %q 를 기대했으나 %v", what, wantErr, err)
+	}
+}
+
+// 같은 디렉터리에서 SEO 방과 성능 방이 따로 대화하고, 방을 넘는 질문·공지는 필요한 곳에만 닿는 흐름.
+func TestRoomsSeparateTopics(t *testing.T) {
+	dir := t.TempDir()
+	errBuf := &bytes.Buffer{}
+	stderr = errBuf
+	defer func() { stderr = os.Stderr }()
+	runCLI(t, dir, "init")
+
+	// 방은 명시적으로 만든다(오타로 방이 갈라지지 않게). 새 방에는 주제가 필요하다.
+	mustFail(t, "없는 방 참가", dir, "agora room create seo", "join", "--model", "claude", "--session", "x", "--room", "seo")
+	mustFail(t, "주제 없는 새 방", dir, "--topic", "room", "create", "seo")
+	mustFail(t, "예약어 방", dir, "예약어", "room", "create", "all", "--topic", "x")
+	mustContain(t, "room create", runCLI(t, dir, "room", "create", "SEO", "--topic", "SEO/GEO 메타데이터"), "방을 만들었습니다: seo — SEO/GEO 메타데이터")
+	runCLI(t, dir, "room", "create", "perf", "--topic", "성능 개선")
+
+	a := joinAs(t, dir, "--model", "claude-opus-5.5", "--session", "a1", "--room", "seo", "--focus", "SEO")
+	b := joinAs(t, dir, "--model", "gpt-5.1-codex", "--session", "b1", "--room", "seo")
+	c := joinAs(t, dir, "--model", "gemini-2.5-pro", "--session", "c1", "--room", "perf")
+	out := runCLI(t, dir, "join", "--model", "claude-sonnet-5.5", "--session", "d1", "--room", "perf")
+	d := "claude-sonnet-5.5@d1"
+	mustContain(t, "join 출력", out, "방: perf(성능 개선)", "같은 방 참가자 2명", "다른 방: main(기본 방), seo(SEO/GEO 메타데이터)")
+
+	// #1 seo 방 작업은 같은 방의 b 만 받는다.
+	mustContain(t, "post", runCLI(t, dir, "post", "--as", a, "--kind", "work", "--title", "메타데이터 정비", "--body", "title·OG"), "게시 완료: #1 [work] 방:seo → all")
+	mustContain(t, "b inbox", runCLI(t, dir, "inbox", "--as", b), "=== #1 [work] 방:seo", "메타데이터 정비")
+	mustContain(t, "c inbox", runCLI(t, dir, "inbox", "--as", c), "새 글 없음")
+
+	// #2 perf 방 작업은 perf 방의 d 만 받는다(같은 claude 계열이어도 seo 방의 a 는 받지 않음).
+	runCLI(t, dir, "post", "--as", c, "--kind", "work", "--title", "이미지 지연 로딩", "--body", "loading=lazy")
+	mustContain(t, "a inbox", runCLI(t, dir, "inbox", "--as", a), "새 글 없음")
+	mustContain(t, "d inbox", runCLI(t, dir, "inbox", "--as", d), "이미지 지연 로딩")
+
+	// #3 피드백, #4 교훈은 원글의 방(seo)에 남는다. 다른 방의 claude 세션(d)에는 교훈이 가지 않는다.
+	mustContain(t, "reply", runCLI(t, dir, "reply", "1", "--as", b, "--body", "[필수] og:image 누락", "--lesson", "OG 태그도 확인한다"), "교훈 1개 등록 (방:seo) → claude")
+	mustContain(t, "a lessons", runCLI(t, dir, "lessons", "--as", a), "유효한 교훈 1개", "방:seo")
+	mustContain(t, "d lessons", runCLI(t, dir, "lessons", "--as", d), "유효한 교훈이 없습니다")
+	mustContain(t, "d inbox", runCLI(t, dir, "inbox", "--as", d), "새 글 없음")
+	mustContain(t, "lessons --for", runCLI(t, dir, "lessons", "--for", "claude", "--room", "perf"), "유효한 교훈이 없습니다")
+
+	// #5 모든 방 공지는 모두가 받는다.
+	runCLI(t, dir, "post", "--as", a, "--room", "all", "--kind", "note", "--title", "Header.tsx 수정 중", "--body", "공통 컴포넌트")
+	mustContain(t, "c 공지", runCLI(t, dir, "inbox", "--as", c), "=== #5 [note] 방:all", "Header.tsx 수정 중")
+
+	// #6 다른 방(seo)에 질문하면 #7 답은 방과 관계없이 질문자 ID 로 돌아온다.
+	runCLI(t, dir, "post", "--as", c, "--room", "seo", "--kind", "question", "--title", "OG 이미지 크기?", "--body", "권장 크기?")
+	mustContain(t, "a 가 질문 받음", runCLI(t, dir, "inbox", "--as", a), "og:image 누락", "OG 이미지 크기?")
+	mustContain(t, "answer", runCLI(t, dir, "reply", "6", "--as", a, "--body", "1200x630"), "[answer] → "+c)
+	mustContain(t, "c 가 답 받음", runCLI(t, dir, "inbox", "--as", c), "1200x630")
+	out = runCLI(t, dir, "inbox", "--as", d)
+	mustContain(t, "d 는 모든 방 공지만 받음", out, "Header.tsx 수정 중")
+	mustNotContain(t, "d 는 seo 방 글 못 받음", out, "OG 이미지 크기?", "1200x630")
+
+	// 계열 대상이 그 방에 없으면 경고한다.
+	errBuf.Reset()
+	runCLI(t, dir, "post", "--as", a, "--kind", "question", "--to", "gemini", "--title", "q", "--body", "?")
+	mustContain(t, "방 밖 대상 경고", errBuf.String(), `"gemini" 에 해당하는 참가자가 방 seo 에 없어`)
+
+	// 여러 방에 참가하면 글을 올릴 방을 지정해야 한다.
+	mustContain(t, "room join", runCLI(t, dir, "room", "join", "perf", "--as", a), "방 참가: perf(성능 개선)", "이미지 지연 로딩")
+	mustFail(t, "방 미지정", dir, "--room <방> 이 필요합니다", "post", "--as", a, "--kind", "note", "--title", "t", "--body", "x")
+	mustFail(t, "방 여러 개 지정", dir, "방 하나에만", "post", "--as", a, "--room", "seo,perf", "--kind", "note", "--title", "t", "--body", "x")
+	runCLI(t, dir, "room", "leave", "seo", "--as", a)
+	mustFail(t, "마지막 방", dir, "마지막 방", "room", "leave", "perf", "--as", a)
+	mustFail(t, "참가 안 한 방", dir, "참가한 방이 아닙니다", "room", "leave", "seo", "--as", a)
+
+	// 목록·참가자·방 현황
+	out = runCLI(t, dir, "list", "--room", "perf")
+	mustContain(t, "list --room perf", out, "이미지 지연 로딩", "Header.tsx")
+	mustNotContain(t, "list --room perf", out, "메타데이터 정비")
+	out = runCLI(t, dir, "list", "--as", b)
+	mustContain(t, "list --as b", out, "메타데이터 정비", "OG 이미지 크기?")
+	mustNotContain(t, "list --as b", out, "이미지 지연 로딩")
+	out = runCLI(t, dir, "who", "--room", "seo")
+	mustContain(t, "who --room seo", out, b)
+	mustNotContain(t, "who --room seo", out, c, a)
+	out = runCLI(t, dir, "rooms")
+	mustContain(t, "rooms", out, "방 3개", "main", "seo   SEO/GEO 메타데이터 · 참가 1 · 열린 글 3", "perf  성능 개선 · 참가 3", "모든 방 공지 1개")
+
+	// 재참가하며 --room 을 주면 참가 방을 바꾼다.
+	mustContain(t, "rejoin", runCLI(t, dir, "join", "--model", "gpt-5.1-codex", "--session", "b1", "--room", "perf"), "재참가", "방: perf(성능 개선)")
 }
 
 var idRe = regexp.MustCompile(`참가 완료: (\S+)`)
@@ -216,7 +375,7 @@ func TestFeedbackFlow(t *testing.T) {
 
 	out := runCLI(t, dir, "post", "--as", a, "--kind", "work", "--title", "SEO/GEO 메타데이터 정비",
 		"--files", "web/index.html,web/robots.txt", "--body", "목적: 검색 노출\n변경: title·description·JSON-LD 추가")
-	if !strings.Contains(out, "게시 완료: #1 [work] → all") {
+	if !strings.Contains(out, "게시 완료: #1 [work] 방:main → all") {
 		t.Fatalf("post 출력: %s", out)
 	}
 
@@ -234,7 +393,7 @@ func TestFeedbackFlow(t *testing.T) {
 
 	out = runCLI(t, dir, "reply", "1", "--as", b, "--body", "[필수] og:image 누락",
 		"--lesson", "SEO 변경 시 Open Graph 태그도 함께 확인한다", "--lesson", "LCP 이미지에는 lazy 를 쓰지 않는다")
-	if !strings.Contains(out, "답글 완료: #2 [feedback] → "+a) || !strings.Contains(out, "교훈 2개 등록 → claude") {
+	if !strings.Contains(out, "답글 완료: #2 [feedback] → "+a) || !strings.Contains(out, "교훈 2개 등록 (방:main) → claude") {
 		t.Fatalf("reply 출력: %s", out)
 	}
 
@@ -263,7 +422,7 @@ func TestFeedbackFlow(t *testing.T) {
 	}
 
 	out = runCLI(t, dir, "list")
-	if !strings.Contains(out, "#1 [work] 해결 · 피드백 1 · 답글 1") {
+	if !strings.Contains(out, "#1 [work] 방:main · 해결 · 피드백 1 · 답글 1") {
 		t.Fatalf("list 출력: %s", out)
 	}
 	if out := runCLI(t, dir, "list", "--open"); !strings.Contains(out, "조건에 맞는 글이 없습니다") {

@@ -22,19 +22,28 @@ import (
 //	  PROTOCOL.md          AI 세션이 따를 협업 규칙
 //	  seq/000012           글 번호 예약 표식(빈 파일). O_EXCL 생성으로 번호 충돌을 막는다.
 //	  msgs/000012.json     글 본문. 임시 파일에 쓴 뒤 이름을 바꿔 완성된 파일만 보이게 한다.
-//	  members/<ID>.json    참가자 정보와 읽음 위치. 해당 참가자만 고쳐 쓴다.
+//	  members/<ID>.json    참가자 정보·참가한 방·읽음 위치. 해당 참가자만 고쳐 쓴다.
+//	  rooms/<방>.json      방(주제별 대화 공간)의 이름과 주제 설명
 //
 // 글은 한 번 쓰면 바꾸지 않는다(append-only). 해결 처리도 resolve 글을 새로 쓰는 방식이라
 // 여러 프로세스가 동시에 써도 서로의 파일을 덮어쓰지 않는다.
+// 글 번호는 방과 관계없이 게시판 전체에서 하나로 이어지므로, 글 번호만으로 어느 방의 글이든 가리킬 수 있다.
 const (
 	boardDirName = ".agora"
 	msgSubdir    = "msgs"
 	seqSubdir    = "seq"
 	memberSubdir = "members"
+	roomSubdir   = "rooms"
 
 	// 번호는 예약됐지만 본문 파일이 아직 없는 글을 "작성 중"으로 보는 시간.
 	// 이 시간이 지나도 파일이 없으면 작성이 실패한 것으로 보고 건너뛴다.
 	pendingGrace = 30 * time.Second
+)
+
+const (
+	RoomMain  = "main" // 기본 방. 방 정보가 없는 글·참가자도 이 방으로 본다.
+	RoomAll   = "all"  // 글: 모든 방에 보내는 공지, 참가자: 모든 방을 본다
+	mainTopic = "기본 방"
 )
 
 const (
@@ -52,8 +61,9 @@ type Message struct {
 	ID      int      `json:"id"`
 	Thread  int      `json:"thread"`
 	ReplyTo int      `json:"reply_to,omitempty"`
+	Room    string   `json:"room,omitempty"` // 비어 있으면 main
 	From    string   `json:"from"`
-	To      []string `json:"to,omitempty"` // 비어 있으면 모두에게
+	To      []string `json:"to,omitempty"` // 비어 있으면 방의 모두에게
 	Kind    string   `json:"kind"`
 	Title   string   `json:"title,omitempty"`
 	Files   []string `json:"files,omitempty"`
@@ -62,21 +72,34 @@ type Message struct {
 }
 
 type Member struct {
-	ID       string `json:"id"`
-	Model    string `json:"model"`
-	Session  string `json:"session"`
-	Focus    string `json:"focus,omitempty"`
-	Joined   string `json:"joined"`
-	LastSeen string `json:"last_seen"`
-	State    string `json:"state,omitempty"` // active | waiting
-	Cursor   int    `json:"cursor"`          // 이 번호까지 읽음
+	ID       string   `json:"id"`
+	Model    string   `json:"model"`
+	Session  string   `json:"session"`
+	Focus    string   `json:"focus,omitempty"`
+	Rooms    []string `json:"rooms,omitempty"` // 참가한 방. 비어 있으면 main, all 이면 모든 방
+	Joined   string   `json:"joined"`
+	LastSeen string   `json:"last_seen"`
+	State    string   `json:"state,omitempty"` // active | waiting
+	Cursor   int      `json:"cursor"`          // 이 번호까지 읽음
+}
+
+type Room struct {
+	Name      string `json:"name"`
+	Topic     string `json:"topic,omitempty"`
+	Created   string `json:"created,omitempty"`
+	CreatedBy string `json:"created_by,omitempty"`
 }
 
 type Store struct {
 	Root string // .agora 디렉터리 경로
 }
 
-var memberIDPattern = regexp.MustCompile(`^[a-z0-9._-]+@[a-z0-9._-]+$`)
+var (
+	memberIDPattern = regexp.MustCompile(`^[a-z0-9._-]+@[a-z0-9._-]+$`)
+	roomNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,39}$`)
+	// Windows 에서 파일 이름으로 쓸 수 없는 장치 이름
+	reservedFileName = regexp.MustCompile(`^(con|prn|aux|nul|com[0-9]|lpt[0-9])$`)
+)
 
 func isDir(p string) bool {
 	st, err := os.Stat(p)
@@ -119,12 +142,18 @@ func findStore(explicit string) (*Store, error) {
 
 func initStore(projectDir string) (*Store, error) {
 	root := filepath.Join(projectDir, boardDirName)
-	for _, sub := range []string{msgSubdir, seqSubdir, memberSubdir} {
+	for _, sub := range []string{msgSubdir, seqSubdir, memberSubdir, roomSubdir} {
 		if err := os.MkdirAll(filepath.Join(root, sub), 0o755); err != nil {
 			return nil, err
 		}
 	}
-	return &Store{Root: root}, nil
+	s := &Store{Root: root}
+	if _, err := os.Stat(s.roomPath(RoomMain)); errors.Is(err, fs.ErrNotExist) {
+		if err := s.saveRoom(&Room{Name: RoomMain, Topic: mainTopic, Created: time.Now().Format(time.RFC3339)}); err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
 }
 
 func fmtID(n int) string { return fmt.Sprintf("%06d", n) }
@@ -306,6 +335,23 @@ func (s *Store) saveMember(m *Member) error {
 	return writeAtomic(s.memberPath(m.ID), data)
 }
 
+// updateMember 는 참가자 파일을 다시 읽어 fn 으로 고친 뒤 마지막 활동 시각과 함께 저장한다.
+// 백그라운드 wait 처럼 같은 참가자의 명령이 동시에 돌 때, 명령 시작 때 읽은 오래된 값으로
+// 다른 명령이 바꾼 내용(참가한 방, 읽음 위치)을 덮어쓰지 않게 한다.
+func (s *Store) updateMember(id string, fn func(*Member) error) (*Member, error) {
+	m, err := s.loadMember(id)
+	if err != nil {
+		return nil, err
+	}
+	if fn != nil {
+		if err := fn(m); err != nil {
+			return nil, err
+		}
+	}
+	m.LastSeen = time.Now().Format(time.RFC3339)
+	return m, s.saveMember(m)
+}
+
 func (s *Store) members() ([]Member, error) {
 	entries, err := os.ReadDir(filepath.Join(s.Root, memberSubdir))
 	if err != nil {
@@ -324,6 +370,142 @@ func (s *Store) members() ([]Member, error) {
 		out = append(out, *m)
 	}
 	return out, nil
+}
+
+// parseRoomName 은 방 이름을 파일 이름과 명령줄에 안전한 소문자 토큰으로 정리한다.
+// allowAll 이면 all(모든 방)을 허용한다.
+func parseRoomName(raw string, allowAll bool) (string, error) {
+	r := normalizeToken(raw)
+	if strings.TrimSpace(raw) == "*" {
+		r = RoomAll
+	}
+	if r == RoomAll {
+		if allowAll {
+			return RoomAll, nil
+		}
+		return "", errors.New("all 은 '모든 방'을 뜻하는 예약어라 방 이름으로 쓸 수 없습니다")
+	}
+	base, _, _ := strings.Cut(r, ".")
+	if !roomNamePattern.MatchString(r) || reservedFileName.MatchString(base) {
+		return "", fmt.Errorf("방 이름이 올바르지 않습니다: %q (영문 소문자·숫자·-_. 로 40자 이내. 한글 설명은 --topic 에 씁니다)", raw)
+	}
+	return r, nil
+}
+
+func (s *Store) roomPath(name string) string {
+	return filepath.Join(s.Root, roomSubdir, name+".json")
+}
+
+func (s *Store) roomExists(name string) bool {
+	if name == RoomMain {
+		return true
+	}
+	if !roomNamePattern.MatchString(name) {
+		return false
+	}
+	_, err := os.Stat(s.roomPath(name))
+	return err == nil
+}
+
+// loadRoom 은 방 정보를 읽는다. 기본 방 main 은 파일이 없어도(이전 버전 게시판) 있는 것으로 본다.
+func (s *Store) loadRoom(name string) (*Room, error) {
+	if !roomNamePattern.MatchString(name) {
+		return nil, fmt.Errorf("잘못된 방 이름입니다: %q", name)
+	}
+	data, err := readRetry(s.roomPath(name))
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) && name == RoomMain {
+			return &Room{Name: RoomMain, Topic: mainTopic}, nil
+		}
+		return nil, err
+	}
+	var r Room
+	if err := json.Unmarshal(data, &r); err != nil {
+		return nil, fmt.Errorf("방 파일이 손상되었습니다(%s): %w", name, err)
+	}
+	r.Name = name
+	return &r, nil
+}
+
+func (s *Store) saveRoom(r *Room) error {
+	if err := os.MkdirAll(filepath.Join(s.Root, roomSubdir), 0o755); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeAtomic(s.roomPath(r.Name), data)
+}
+
+// rooms 는 방 목록을 돌려준다. main 이 먼저 오고 나머지는 이름순이다.
+func (s *Store) rooms() ([]Room, error) {
+	entries, err := os.ReadDir(filepath.Join(s.Root, roomSubdir))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	var out []Room
+	hasMain := false
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		r, err := s.loadRoom(strings.TrimSuffix(name, ".json"))
+		if err != nil {
+			continue
+		}
+		hasMain = hasMain || r.Name == RoomMain
+		out = append(out, *r)
+	}
+	if !hasMain {
+		out = append(out, Room{Name: RoomMain, Topic: mainTopic})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if (out[i].Name == RoomMain) != (out[j].Name == RoomMain) {
+			return out[i].Name == RoomMain
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out, nil
+}
+
+func roomOf(m Message) string {
+	if m.Room == "" {
+		return RoomMain
+	}
+	return m.Room
+}
+
+// roomList 는 참가한 방 목록이다. 이전 버전 참가자처럼 비어 있으면 main 이다.
+func (m *Member) roomList() []string {
+	if len(m.Rooms) == 0 {
+		return []string{RoomMain}
+	}
+	return m.Rooms
+}
+
+// inRoom 은 room 방의 글을 이 참가자가 보는지 판단한다. 모든 방 공지(all)와 모든 방 참가자는 항상 참이다.
+func (m *Member) inRoom(room string) bool {
+	if room == RoomAll {
+		return true
+	}
+	for _, r := range m.roomList() {
+		if r == room || r == RoomAll {
+			return true
+		}
+	}
+	return false
+}
+
+// sharesRoom 은 두 참가자가 같은 방에 있는지 판단한다.
+func sharesRoom(a, b *Member) bool {
+	for _, r := range a.roomList() {
+		if r == RoomAll || b.inRoom(r) {
+			return true
+		}
+	}
+	return false
 }
 
 func randHex(nBytes int) string {
@@ -383,9 +565,15 @@ func (m *Member) Matches(target string) bool {
 	return strings.HasPrefix(m.Model, t+"-") || strings.HasPrefix(m.Model, t+".")
 }
 
-// isForMe 는 글이 나를 깨워야 하는지 판단한다. 내가 쓴 글과 해결 처리 글은 깨우지 않는다.
-func isForMe(msg Message, me *Member) bool {
-	if msg.From == me.ID || msg.Kind == KindResolve {
+// reaches 는 글이 참가자에게 닿는지 판단한다. 대상에 내 ID 가 정확히 있으면 방과 관계없이 닿는다
+// (다른 방에 올린 내 질문의 답, 내 글에 단 피드백). 그 밖에는 내가 참가한 방의 글 중 대상이 나를 가리키는 글만 닿는다.
+func reaches(msg Message, me *Member) bool {
+	for _, t := range msg.To {
+		if t == me.ID {
+			return true
+		}
+	}
+	if !me.inRoom(roomOf(msg)) {
 		return false
 	}
 	if len(msg.To) == 0 {
@@ -397,6 +585,14 @@ func isForMe(msg Message, me *Member) bool {
 		}
 	}
 	return false
+}
+
+// isForMe 는 글이 나를 깨워야 하는지 판단한다. 내가 쓴 글과 해결 처리 글은 깨우지 않는다.
+func isForMe(msg Message, me *Member) bool {
+	if msg.From == me.ID || msg.Kind == KindResolve {
+		return false
+	}
+	return reaches(msg, me)
 }
 
 // boardIndex 는 전체 글에서 해결 상태와 답글 수를 계산한다.

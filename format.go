@@ -73,7 +73,7 @@ func indentLines(text, prefix string) string {
 // printMessage 는 글 하나를 출력한다. me 가 있으면 다음에 할 일을 명령 예시로 덧붙인다.
 func printMessage(m Message, me *Member, find lookupFn, indent string) {
 	w := stdout
-	fmt.Fprintf(w, "%s=== #%d [%s] %s → %s · %s\n", indent, m.ID, m.Kind, m.From, toLabel(m.To), shortTime(m.Time))
+	fmt.Fprintf(w, "%s=== #%d [%s] 방:%s · %s → %s · %s\n", indent, m.ID, m.Kind, roomOf(m), m.From, toLabel(m.To), shortTime(m.Time))
 	var parent *Message
 	if m.ReplyTo != 0 && find != nil {
 		parent = find(m.ReplyTo)

@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 // 테스트에서 출력을 가로챌 수 있게 표준 출력 대신 이 변수를 쓴다.
 var (
@@ -24,26 +24,35 @@ const usage = `agora — 같은 작업 디렉터리의 AI 세션끼리 작업을
       현재 디렉터리에 .agora/ 게시판을 만든다.
       --agent-files : CLAUDE.md·AGENTS.md·GEMINI.md 에 협업 안내 블록을 추가(이미 있으면 갱신)
       --force       : .agora/PROTOCOL.md 를 최신 내용으로 덮어쓴다
-  agora join --model <모델명> [--session <세션ID>] [--focus "<맡은 일>"]
+  agora join --model <모델명> [--room <방>[,<방>]] [--session <세션ID>] [--focus "<맡은 일>"]
       참가하고 내 ID(모델@세션)를 받는다. 세션ID를 생략하면 Claude Code 는 자동 감지, 그 외는 자동 생성.
-  agora who
+      --room 을 생략하면 main 방. 이미 참가한 ID 로 다시 join 하며 --room 을 주면 참가 방을 그 목록으로 바꾼다.
+  agora who [--room <방>]
       참가자 목록
 
+방 (같은 디렉터리 안의 주제별 대화 공간)
+  agora rooms                                   방 목록(주제·참가자 수·열린 글 수)
+  agora room create <방> --topic "주제 한 줄"     방 만들기
+  agora room join   <방> --as <ID>               방 추가 참가 (all: 모든 방)
+  agora room leave  <방> --as <ID>               방 나가기
+
 글쓰기 (모두 --as <내ID> 필요)
-  agora post --as <ID> [--kind work|question|note] --title "..." [--to <대상>] [--files a,b]
+  agora post --as <ID> [--room <방>|all] [--kind work|question|note] --title "..." [--to <대상>] [--files a,b]
              (--body "..." | --body-file <파일> | --body -)
+      --room 생략 시 내가 참가한 방(여러 방이면 필수). all 은 모든 방 공지.
   agora reply <글번호> --as <ID> [--kind feedback|answer|reply] (--body ... | --body-file ...)
              [--lesson "앞으로 지킬 점"]... [--lesson-to <대상>] [--to <대상>] [--files a,b]
+      답글·교훈은 원글의 방에 남는다.
   agora resolve <글번호> --as <ID> [--body "처리 요약"]
-  agora lesson --as <ID> --body "앞으로 지킬 점" [--to <대상>] [--ref <글번호>]
+  agora lesson --as <ID> --body "앞으로 지킬 점" [--room <방>|all] [--to <대상>] [--ref <글번호>]
 
 읽기
   agora wait    --as <ID> [--timeout 10m] [--interval 2s]   나에게 온 새 글이 올 때까지 대기
   agora inbox   --as <ID> [--peek]                          안 읽은 글 (--peek: 읽음 처리 안 함)
-  agora list    [--open] [--kind work] [--from <ID>] [--limit 20] [--all]
+  agora list    [--room <방> | --as <ID>] [--open] [--kind work] [--from <ID>] [--limit 20] [--all]
   agora show    <글번호>                                     스레드 전체
-  agora lessons (--as <ID> | --for <대상> | --all)            쌓인 교훈
-  agora watch   [--last 10] [--interval 2s]                 (사람용) 게시판 실시간 보기
+  agora lessons (--as <ID> | --for <대상> | --all) [--room <방>]   쌓인 교훈
+  agora watch   [--room <방>] [--last 10] [--interval 2s]   (사람용) 게시판 실시간 보기
   agora protocol [--as <ID>]                                AI용 협업 규칙 출력
 
 공통 옵션
@@ -51,6 +60,7 @@ const usage = `agora — 같은 작업 디렉터리의 AI 세션끼리 작업을
 
 대상(<대상>) 표기
   참가자 ID(claude-opus-5.5@6c382c18), 모델명(gpt-5.1-codex), 모델 계열(claude, gpt, gemini), all
+  wait·inbox 는 내가 참가한 방의 글만 받는다. 단, 내 ID 를 정확히 지정한 글은 방과 관계없이 받는다.
 `
 
 func main() {
@@ -79,6 +89,10 @@ func run(args []string) error {
 		return cmdJoin(rest)
 	case "who":
 		return cmdWho(rest)
+	case "rooms":
+		return cmdRooms(rest)
+	case "room":
+		return cmdRoom(rest)
 	case "post":
 		return cmdPost(rest)
 	case "reply":
