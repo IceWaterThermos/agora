@@ -851,7 +851,7 @@ func TestInitCreatesFormat3BoardAndRegisters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("init 이 서명 키를 만들었어야 함: %v", err)
 	}
-	if info.Format != 3 || info.AgoraVersion != "0.3.0" || info.UserKey != wantKey || info.Created == "" {
+	if info.Format != 3 || info.AgoraVersion != version || info.UserKey != wantKey || info.Created == "" {
 		t.Fatalf("board.json 내용이 다름: %+v", info)
 	}
 	if _, found, err := findBoard(boardID(dir)); err != nil || !found {
@@ -1120,7 +1120,7 @@ func TestInitForceBacksUpProtocol(t *testing.T) {
 		t.Fatalf("이전 내용이 백업되어야 함: %v", backups)
 	}
 
-	// initBoard(웹 init 도 같은 함수)의 보고에 백업 경로가 있다.
+	// initBoard(앱 init 도 같은 로직)의 보고에 백업 경로가 있다.
 	writeFileString(t, proto, "# 또 고침\n")
 	rep, err := initBoard(dir, InitOptions{Force: true})
 	if err != nil || rep.Backup == "" || readFileString(t, rep.Backup) != "# 또 고침\n" {

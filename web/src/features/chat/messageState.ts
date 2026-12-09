@@ -15,9 +15,9 @@ function insertSorted(list: MessageView[], m: MessageView): MessageView[] {
 
 /**
  * 새 글을 목록에 반영한다. 같은 번호가 이미 있으면 목록을 그대로 돌려준다(중복 제거).
- * 해결 글이면 replyTo 가 가리키는 글을 해결됨으로 표시한다(서버 buildIndex 와 같은 기준).
+ * 해결 글이면 replyTo 가 가리키는 글을 해결됨으로 표시한다(앱 백엔드 buildIndex 와 같은 기준).
  * 교훈 폐기 resolve 는 thread 가 시작 글이어도 replyTo 가 교훈이므로 시작 글은 열린 채로 둔다.
- * 답글이면 시작 글의 답글 수를 1 올린다(서버의 replies 는 해결 글을 세지 않는다).
+ * 답글이면 시작 글의 답글 수를 1 올린다(앱 백엔드의 replies 는 해결 글을 세지 않는다).
  */
 export function addMessage(list: MessageView[], m: MessageView): MessageView[] {
   if (list.some((x) => x.id === m.id)) return list
@@ -33,7 +33,7 @@ export function addMessage(list: MessageView[], m: MessageView): MessageView[] {
 }
 
 /**
- * 스레드 시작 글의 해결 여부. 서버가 준 resolved 이거나, 시작 글을 직접 가리키는(replyTo) resolve 글이 있으면 해결이다.
+ * 스레드 시작 글의 해결 여부. 앱 백엔드가 준 resolved 이거나, 시작 글을 직접 가리키는(replyTo) resolve 글이 있으면 해결이다.
  * thread 만 같은 resolve(교훈 폐기)는 해결로 보지 않는다.
  */
 export function isThreadResolved(root: Pick<MessageView, 'id' | 'resolved'> | undefined, items: MessageView[]): boolean {

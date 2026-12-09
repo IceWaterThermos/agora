@@ -1,0 +1,5 @@
+# Tauri 의 Windows 리소스 컴파일(tauri-build)은 MSVC 도구(rc.exe·link.exe)를 쓴다.
+# 이 PC 의 기본 툴체인이 GNU 여도 desktop/ 에서는 MSVC 툴체인으로 빌드한다.
+# (Windows 전용 설정. 다른 OS 에서 빌드하려면 이 파일을 지우거나 RUSTUP_TOOLCHAIN 으로 덮어쓴다.)
+[toolchain]
+channel = "stable-x86_64-pc-windows-msvc"

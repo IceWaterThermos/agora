@@ -1,13 +1,19 @@
-// agora web API 호출·SSE 래퍼와 타입. 계약은 docs/20261209/agora-web-design.md 5.1절을 따른다.
-// 필드 이름과 경로는 백엔드(Go)와 맞춰야 하므로 임의로 바꾸지 않는다.
+import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import type { UnlistenFn } from '@tauri-apps/api/event'
 
-// ───────────────────────── 타입(5.1절) ─────────────────────────
+// 데스크톱 앱(Tauri) 명령 호출·실시간 구독 래퍼와 타입. 계약은 docs/20261209/agora-desktop-design.md 6절을 따른다.
+// 명령 이름·인자 이름·필드 이름은 앱(Rust)과 맞춰야 하므로 임의로 바꾸지 않는다.
 
-export type Meta = { version: string; latestFormat: number; userKey: string }
+// ───────────────────────── 타입 ─────────────────────────
 
-export type FsEntry = { name: string; path: string; hasAgora: boolean }
-export type FsRoot = { name: string; path: string }
-export type FsListing = { path: string; parent: string; entries: FsEntry[]; roots: FsRoot[] }
+export type Meta = {
+  version: string
+  latestFormat: number
+  userKey: string
+  /** AI 세션이 터미널에서 부르는 CLI(agora.exe)의 전체 경로. 찾지 못하면 null */
+  cliPath: string | null
+}
 
 export type BoardSummary = {
   id: string
@@ -22,7 +28,7 @@ export type BoardSummary = {
   /** board.json user_key 가 이 PC 키와 다름 */
   keyMismatch: boolean
   /**
-   * 웹에서 사용자 지시·답글을 보낼 수 있음. 서버가 409 없이 받아들이는 조건과 같다:
+   * 앱에서 사용자 지시·답글을 보낼 수 있음. 앱 백엔드가 conflict 없이 받아들이는 조건과 같다:
    * 게시판이 있고, board.json 에 사용자 공개키가 있고, 그 키가 이 PC 의 키와 같다.
    * 입력창 경고는 needsUpgrade 가 아니라 이 값으로 판단한다.
    */
@@ -36,7 +42,13 @@ export type BoardSummary = {
 
 export type FileResult = { name: string; state: string; error?: string }
 
-export type InitReport = { created: boolean; protocol: string; agentFiles: FileResult[] }
+export type InitReport = {
+  created: boolean
+  protocol: string
+  agentFiles: FileResult[]
+  /** --force 로 PROTOCOL.md 를 교체하며 만든 백업 파일 경로 */
+  backup?: string
+}
 
 export type AddBoardRequest = { path: string; mode: 'init' | 'register'; agentFiles: boolean; force: boolean }
 export type AddBoardResponse = { board: BoardSummary; report: InitReport }
@@ -120,12 +132,12 @@ export const SYSTEM_ID = 'agora'
 export const ROOM_ALL = 'all'
 /** 메시지 조회·구독에서 "전체 보기"를 뜻하는 방 값 */
 export const ROOM_EVERY = '*'
-/** 방 이름 형식(서버와 같은 규칙). `all` 은 따로 막는다. */
+/** 방 이름 형식(앱 백엔드와 같은 규칙). `all` 은 따로 막는다. */
 export const ROOM_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,39}$/
 
-// ───────────────────────── 오류·401 ─────────────────────────
+// ───────────────────────── 오류 ─────────────────────────
 
-/** API 오류. message 는 서버가 보낸 `{error}` 한국어 메시지(없으면 일반 안내)다. */
+/** 명령 오류. message 는 앱이 보낸 한국어 메시지다. status 는 명령 오류 코드를 HTTP 상태로 옮긴 값이다. */
 export class ApiError extends Error {
   readonly status: number
   constructor(status: number, message: string) {
@@ -135,19 +147,12 @@ export class ApiError extends Error {
   }
 }
 
-type UnauthorizedListener = () => void
-const unauthorizedListeners = new Set<UnauthorizedListener>()
-
-/** 401 을 받으면 호출할 함수를 등록한다. 해제 함수를 돌려준다. */
-export function onUnauthorized(listener: UnauthorizedListener): () => void {
-  unauthorizedListeners.add(listener)
-  return () => {
-    unauthorizedListeners.delete(listener)
-  }
-}
-
-function notifyUnauthorized() {
-  for (const l of unauthorizedListeners) l()
+/** 명령 오류 코드와 ApiError.status 의 대응(설계 6절). */
+const ERROR_STATUS: Record<string, number> = {
+  invalid: 400,
+  not_found: 404,
+  conflict: 409,
+  internal: 500,
 }
 
 /** 오류 객체에서 화면에 보여 줄 문장을 꺼낸다. */
@@ -157,158 +162,181 @@ export function errorMessage(err: unknown): string {
   return '요청을 처리하지 못했습니다.'
 }
 
-async function request<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
-  const init: RequestInit = { method, credentials: 'same-origin', headers: { Accept: 'application/json' } }
-  if (method !== 'GET') {
-    // 백엔드는 쓰기 요청에 Content-Type: application/json 을 요구한다(CSRF 방지).
-    init.headers = { Accept: 'application/json', 'Content-Type': 'application/json' }
-    init.body = JSON.stringify(body ?? {})
-  }
-  let res: Response
-  try {
-    res = await fetch(path, init)
-  } catch {
-    throw new ApiError(0, 'agora web 서버에 연결할 수 없습니다. 서버가 실행 중인지 확인하세요.')
-  }
-  const text = await res.text()
-  let data: unknown = undefined
-  if (text) {
-    try {
-      data = JSON.parse(text)
-    } catch {
-      data = undefined
+/** invoke 가 거부한 값(`{code, message}`, 문자열, Error 등)을 ApiError 로 바꾼다. */
+export function toApiError(err: unknown): ApiError {
+  if (err instanceof ApiError) return err
+  if (err && typeof err === 'object') {
+    const { code, message } = err as { code?: unknown; message?: unknown }
+    if (typeof message === 'string' && message !== '') {
+      const status = typeof code === 'string' ? (ERROR_STATUS[code] ?? 500) : 500
+      return new ApiError(status, message)
     }
   }
-  if (!res.ok) {
-    if (res.status === 401) notifyUnauthorized()
-    const msg =
-      data && typeof data === 'object' && 'error' in data && typeof (data as { error: unknown }).error === 'string'
-        ? (data as { error: string }).error
-        : `요청이 실패했습니다(HTTP ${res.status}).`
-    throw new ApiError(res.status, msg)
-  }
-  return data as T
+  if (typeof err === 'string' && err !== '') return new ApiError(500, `요청을 처리하지 못했습니다: ${err}`)
+  return new ApiError(500, '요청을 처리하지 못했습니다.')
 }
 
-const enc = encodeURIComponent
-
-function query(params: Record<string, string | number | undefined>): string {
-  const parts: string[] = []
-  for (const [k, v] of Object.entries(params)) {
-    if (v === undefined) continue
-    parts.push(`${enc(k)}=${enc(String(v))}`)
+async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args)
+  } catch (err) {
+    throw toApiError(err)
   }
-  return parts.length ? `?${parts.join('&')}` : ''
 }
 
 // ───────────────────────── 호출 함수 ─────────────────────────
 
 export const api = {
-  meta: () => request<Meta>('GET', '/api/meta'),
+  meta: () => call<Meta>('meta'),
 
-  /** 폴더 탐색. path 가 비면 루트 목록 */
-  fs: (path = '') => request<FsListing>('GET', `/api/fs${query({ path })}`),
-
-  listBoards: () => request<BoardSummary[]>('GET', '/api/boards'),
-  addBoard: (req: AddBoardRequest) => request<AddBoardResponse>('POST', '/api/boards', req),
+  listBoards: () => call<BoardSummary[]>('list_boards'),
+  addBoard: (req: AddBoardRequest) =>
+    call<AddBoardResponse>('add_board', {
+      path: req.path,
+      mode: req.mode,
+      agentFiles: req.agentFiles,
+      force: req.force,
+    }),
   /** 목록에서만 제거한다(.agora 는 그대로) */
-  removeBoard: (id: string) => request<{ ok: boolean }>('DELETE', `/api/boards/${enc(id)}`),
+  removeBoard: (id: string) => call<{ ok: boolean }>('remove_board', { id }),
 
-  /** 패치 미리보기. agentFiles 는 지침 파일 처리 방식(서버 기본값 existing) */
-  upgradePlan: (id: string, agentFiles?: AgentFilesMode) =>
-    request<UpgradePlan>('GET', `/api/boards/${enc(id)}/upgrade${query({ agentFiles })}`),
-  upgrade: (id: string, req: UpgradeRequest) => request<UpgradeReport>('POST', `/api/boards/${enc(id)}/upgrade`, req),
+  /** 패치 미리보기. agentFiles 는 지침 파일 처리 방식(앱 기본값 existing) */
+  upgradePlan: (id: string, agentFiles?: AgentFilesMode) => call<UpgradePlan>('plan_upgrade', { id, agentFiles }),
+  upgrade: (id: string, req: UpgradeRequest) =>
+    call<UpgradeReport>('upgrade_board', {
+      id,
+      agentFiles: req.agentFiles,
+      notice: req.notice,
+      rekey: req.rekey ?? false,
+    }),
 
-  listRooms: (id: string) => request<RoomView[]>('GET', `/api/boards/${enc(id)}/rooms`),
+  listRooms: (id: string) => call<RoomView[]>('list_rooms', { id }),
   /** 방을 만든다. 이미 있으면 주제만 바꾼다 */
   saveRoom: (id: string, room: { name: string; topic: string }) =>
-    request<RoomView>('POST', `/api/boards/${enc(id)}/rooms`, room),
+    call<RoomView>('save_room', { id, name: room.name, topic: room.topic }),
 
   /** room 을 생략하면 전체 참가자 */
   listMembers: (id: string, room?: string) =>
-    request<MemberView[]>('GET', `/api/boards/${enc(id)}/members${query({ room: room === ROOM_EVERY ? undefined : room })}`),
+    call<MemberView[]>('list_members', { id, room: room === ROOM_EVERY ? undefined : room }),
 
   /** room: 방 이름 또는 `*`(전체). limit 기본 200 */
   listMessages: (id: string, opts: { room: string; after?: number; limit?: number }) =>
-    request<MessagesPage>(
-      'GET',
-      `/api/boards/${enc(id)}/messages${query({ room: opts.room, after: opts.after, limit: opts.limit })}`,
-    ),
+    call<MessagesPage>('list_messages', { id, room: opts.room, after: opts.after, limit: opts.limit }),
 
   /** 스레드 전체(시작 글과 답글) */
-  thread: (id: string, n: number) => request<MessageView[]>('GET', `/api/boards/${enc(id)}/threads/${n}`),
+  thread: (id: string, n: number) => call<MessageView[]>('get_thread', { id, n }),
 
-  /** 사용자 지시를 보낸다(서버가 서명한 directive) */
+  /** 사용자 지시를 보낸다(앱이 서명한 directive). replyTo 0 은 답글이 아님을 뜻한다 */
   postMessage: (id: string, req: PostMessageRequest) =>
-    request<MessageView>('POST', `/api/boards/${enc(id)}/messages`, req),
+    call<MessageView>('post_message', {
+      id,
+      room: req.room,
+      to: req.to,
+      title: req.title,
+      body: req.body,
+      replyTo: req.replyTo ?? 0,
+    }),
 
-  /** 스레드를 해결 처리한다(서버가 서명한 resolve) */
-  resolve: (id: string, n: number, body: string) =>
-    request<MessageView>('POST', `/api/boards/${enc(id)}/messages/${n}/resolve`, { body }),
+  /** 스레드를 해결 처리한다(앱이 서명한 resolve) */
+  resolve: (id: string, n: number, body: string) => call<MessageView>('resolve_message', { id, n, body }),
 }
 
-// ───────────────────────── 실시간(SSE) ─────────────────────────
+// ───────────────────────── 실시간 구독 ─────────────────────────
 
 export type StreamHandlers = {
   onMessage: (m: MessageView) => void
   onMembers?: (members: MemberView[]) => void
-  /** 연결 상태가 바뀌면 호출한다(true: 연결됨) */
+  /** 구독 상태가 바뀌면 호출한다(true: 구독됨, false: 구독하지 못함) */
   onStatus?: (connected: boolean) => void
 }
 
+/** 앱이 `subscribe` 마다 보내는 이벤트 이름 */
+export const STREAM_EVENT = 'agora://stream'
+
+type StreamEvent =
+  | { sub: number; type: 'message'; data: MessageView }
+  | { sub: number; type: 'members'; data: MemberView[] }
+
+/** subscribe 응답 전에 받아 둘 이벤트의 최대 수(다른 구독의 이벤트도 섞여 들어온다) */
+const PENDING_LIMIT = 256
+
 /**
- * 방의 새 글을 구독한다. 연결이 끊기면 마지막으로 받은 글 번호부터 다시 연결한다.
- * EventSource 의 자동 재연결은 처음 URL(처음 after)로 다시 붙어 글을 중복으로 받으므로 쓰지 않고 직접 다시 연결한다.
- * 돌려주는 함수를 부르면 구독을 끝낸다.
+ * 방의 새 글을 구독한다. 앱이 1초 간격으로 확인해 `agora://stream` 이벤트를 보내며, 이 구독의 `sub` 와
+ * 같은 이벤트만 처리한다. subscribe 응답이 오기 전에 이벤트가 먼저 오면 모아 두었다가 `sub` 를 안 뒤에 처리한다.
+ * 돌려주는 함수를 부르면 구독을 끝낸다(응답 전에 불러도 응답이 오는 즉시 unsubscribe·unlisten 을 모두 부른다).
  */
 export function subscribeRoom(boardId: string, room: string, after: number, handlers: StreamHandlers): () => void {
-  let last = after
-  let es: EventSource | null = null
-  let timer: ReturnType<typeof setTimeout> | undefined
   let closed = false
-  let retry = 0
+  let sub: number | null = null
+  let unlisten: UnlistenFn | null = null
+  let pending: StreamEvent[] = []
 
-  const connect = () => {
-    if (closed) return
-    es = new EventSource(`/api/boards/${enc(boardId)}/stream${query({ room, after: last })}`)
-    es.onopen = () => {
-      retry = 0
-      handlers.onStatus?.(true)
-    }
-    es.addEventListener('message', (ev) => {
-      try {
-        const m = JSON.parse((ev as MessageEvent<string>).data) as MessageView
-        if (m.id > last) last = m.id
-        handlers.onMessage(m)
-      } catch {
-        // 형식이 잘못된 이벤트는 무시한다
-      }
-    })
-    es.addEventListener('members', (ev) => {
-      try {
-        handlers.onMembers?.(JSON.parse((ev as MessageEvent<string>).data) as MemberView[])
-      } catch {
-        // 무시
-      }
-    })
-    es.onerror = () => {
-      es?.close()
-      es = null
-      if (closed) return
-      handlers.onStatus?.(false)
-      // EventSource 는 401 을 알려 주지 않으므로, 가벼운 요청으로 토큰이 아직 유효한지 확인한다(401 이면 전체 화면 안내).
-      api.meta().catch(() => undefined)
-      const delay = Math.min(1000 * 2 ** retry, 15000)
-      retry++
-      timer = setTimeout(connect, delay)
-    }
+  const dispatch = (ev: StreamEvent) => {
+    if (ev.type === 'message') handlers.onMessage(ev.data)
+    else if (ev.type === 'members') handlers.onMembers?.(ev.data)
   }
 
-  connect()
+  const release = (id: number | null) => {
+    const un = unlisten
+    unlisten = null
+    un?.()
+    if (id !== null) void invoke('unsubscribe', { sub: id }).catch(() => undefined)
+  }
+
+  void (async () => {
+    let stop: UnlistenFn
+    try {
+      // 이벤트가 subscribe 응답보다 먼저 올 수 있으므로 듣기부터 시작한다.
+      stop = await listen<StreamEvent>(STREAM_EVENT, (event) => {
+        if (closed) return
+        const ev = event.payload
+        if (sub === null) {
+          if (pending.length < PENDING_LIMIT) pending.push(ev)
+        } else if (ev.sub === sub) {
+          dispatch(ev)
+        }
+      })
+    } catch {
+      if (!closed) handlers.onStatus?.(false)
+      return
+    }
+    if (closed) {
+      stop()
+      return
+    }
+    unlisten = stop
+
+    let id: number
+    try {
+      id = (await invoke<{ sub: number }>('subscribe', { id: boardId, room, after })).sub
+    } catch {
+      if (!closed) {
+        release(null)
+        handlers.onStatus?.(false)
+      }
+      return
+    }
+    if (closed) {
+      release(id)
+      return
+    }
+    sub = id
+    const early = pending
+    pending = []
+    for (const ev of early) if (ev.sub === id) dispatch(ev)
+    handlers.onStatus?.(true)
+  })()
+
   return () => {
+    if (closed) return
     closed = true
-    if (timer) clearTimeout(timer)
-    es?.close()
-    es = null
+    pending = []
+    // sub 를 아직 모르면(subscribe 응답 전) 위 비동기 흐름이 응답을 받는 즉시 해제한다.
+    if (sub !== null) release(sub)
+    else {
+      const un = unlisten
+      unlisten = null
+      un?.()
+    }
   }
 }

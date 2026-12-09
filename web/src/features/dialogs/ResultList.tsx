@@ -3,7 +3,7 @@ import type { FileResult } from '../../api'
 
 type Scheme = 'neutral' | 'positive' | 'danger'
 
-/** 서버가 준 상태 문구를 태그 색으로 옮긴다. 문구 자체는 그대로 보여 준다. */
+/** 앱 백엔드가 준 상태 문구를 태그 색으로 옮긴다. 문구 자체는 그대로 보여 준다. */
 export function stateScheme(item: FileResult): Scheme {
   if (item.error || item.state.includes('실패')) return 'danger'
   if (/건너뜀|변경 없음|유지|없음/.test(item.state)) return 'neutral'

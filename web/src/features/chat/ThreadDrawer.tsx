@@ -12,12 +12,12 @@ export type ThreadDrawerProps = {
   board: BoardSummary
   /** 스레드 번호(시작 글 번호) */
   thread: number
-  /** 워크스페이스가 가진 글. 이 스레드의 글은 서버에서 받은 것보다 우선한다 */
+  /** 워크스페이스가 가진 글. 이 스레드의 글은 앱 백엔드에서 받은 것보다 우선한다 */
   messages: MessageView[]
   members: MemberView[]
   showRoom: boolean
   onClose: () => void
-  /** 서버가 돌려준 새 글(답글·해결 글) */
+  /** 앱 백엔드가 돌려준 새 글(답글·해결 글) */
   onSent: (message: MessageView) => void
 }
 
@@ -63,7 +63,7 @@ export function ThreadDrawer({ board, thread, messages, members, showRoom, onClo
     }
   }, [board.id, thread, reloadKey])
 
-  // 서버에서 받은 글과 워크스페이스 글을 번호로 합친다(같은 번호는 워크스페이스 쪽 우선).
+  // 앱 백엔드에서 받은 글과 워크스페이스 글을 번호로 합친다(같은 번호는 워크스페이스 쪽 우선).
   const items = useMemo(() => {
     const map = new Map<number, MessageView>()
     for (const m of fetched) map.set(m.id, m)

@@ -13,7 +13,7 @@ export function familyFromModel(model: string): Family {
   return 'other'
 }
 
-/** 참가자 ID의 계열. 참가자 목록에 있으면 서버가 준 family 를 쓴다. */
+/** 참가자 ID의 계열. 참가자 목록에 있으면 앱 백엔드가 준 family 를 쓴다. */
 export function familyOf(id: string, members?: MemberView[]): Family {
   const m = members?.find((x) => x.id === id)
   if (m && (m.family === 'claude' || m.family === 'gpt' || m.family === 'gemini')) return m.family
@@ -56,7 +56,7 @@ export function isReplyKind(kind: MessageKind): boolean {
   return kind === 'feedback' || kind === 'answer' || kind === 'reply'
 }
 
-/** 열린 글이 될 수 있는 시작 글 kind(서버 isOpenRoot 와 같은 기준: work·question·directive) */
+/** 열린 글이 될 수 있는 시작 글 kind(앱 백엔드 isOpenRoot 와 같은 기준: work·question·directive) */
 export function isOpenableKind(kind: MessageKind): boolean {
   return kind === 'work' || kind === 'question' || kind === 'directive'
 }

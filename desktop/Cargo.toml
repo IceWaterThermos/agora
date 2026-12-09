@@ -1,0 +1,39 @@
+[package]
+name = "agora-desktop"
+version = "0.4.0"
+description = "agora 관리 화면 데스크톱 앱"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+# 바이너리(agora-desktop)와 이름이 겹치지 않게 라이브러리 이름을 따로 둔다(Windows 에서 산출물 이름 충돌 방지).
+name = "agora_desktop_lib"
+crate-type = ["rlib"]
+
+[[bin]]
+name = "agora-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ed25519-dalek = "2"
+base64 = "0.22"
+sha2 = "0.10"
+hex = "0.4"
+getrandom = "0.3"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+dirs = "6"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true

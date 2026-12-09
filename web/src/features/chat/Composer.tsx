@@ -23,7 +23,7 @@ export type ComposerProps = {
   /** 답글 모드일 때 대상이 되는 시작 글 */
   replyTo: MessageView | null
   onCancelReply: () => void
-  /** 서버가 돌려준 새 글 */
+  /** 앱 백엔드가 돌려준 새 글 */
   onSent: (message: MessageView) => void
   onRequestUpgrade: () => void
 }
@@ -46,7 +46,7 @@ export function Composer({ board, room, members, replyTo, onCancelReply, onSent,
   const allLabel = everyRoom ? '모든 방' : '방 전체'
   // 참가자 목록에서 사라진 사람은 받는 사람에서 뺀다.
   const selected = targets.filter((id) => members.some((m) => m.id === id))
-  // 서버가 사용자 지시를 받아 줄지는 canDirect 로만 판단한다. 막혀 있어도 보내기는 막지 않고 서버 응답을 그대로 보여 준다.
+  // 앱 백엔드가 사용자 지시를 받아 줄지는 canDirect 로만 판단한다. 막혀 있어도 보내기는 막지 않고 앱 백엔드 응답을 그대로 보여 준다.
   const blockedMessage = directBlockedMessage(board)
 
   // 답글 모드로 들어가면 입력칸으로 이동한다.

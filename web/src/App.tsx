@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, errorMessage, onUnauthorized } from './api'
+import { api, errorMessage } from './api'
 import type { BoardSummary, Meta } from './api'
 import {
-  AuthRequired,
   BOARD_STORAGE_KEY,
   BoardView,
   EmptyState,
@@ -18,7 +17,6 @@ import './App.css'
 const BOARD_POLL_MS = 15_000
 
 export default function App() {
-  const [unauthorized, setUnauthorized] = useState(false)
   const [meta, setMeta] = useState<Meta | null>(null)
   // null: 아직 읽지 못함
   const [boards, setBoards] = useState<BoardSummary[] | null>(null)
@@ -27,8 +25,6 @@ export default function App() {
   const [addOpen, setAddOpen] = useState(false)
   // 첫 목록을 읽은 뒤에는 주기 갱신이 실패해도 화면을 바꾸지 않고 이전 목록을 유지한다.
   const loaded = useRef(false)
-
-  useEffect(() => onUnauthorized(() => setUnauthorized(true)), [])
 
   const load = useCallback(async () => {
     setLoadError(null)
@@ -57,7 +53,6 @@ export default function App() {
 
   // 15초마다 게시판 목록을 다시 읽는다. 창이 숨겨져 있으면 건너뛰고, 다시 보이면 바로 읽는다.
   useEffect(() => {
-    if (unauthorized) return
     const tick = () => {
       if (loaded.current && !document.hidden) void refreshBoards()
     }
@@ -67,7 +62,7 @@ export default function App() {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', tick)
     }
-  }, [refreshBoards, unauthorized])
+  }, [refreshBoards])
 
   const selectBoard = useCallback((id: string) => {
     setSelectedId(id)
@@ -84,7 +79,6 @@ export default function App() {
     selectBoard(added.id)
   }
 
-  if (unauthorized) return <AuthRequired />
   if (loadError && boards === null) return <LoadErrorScreen message={loadError} onRetry={() => void load()} />
   if (boards === null) return <LoadingScreen />
 
@@ -97,6 +91,7 @@ export default function App() {
         boards={boards}
         selectedId={board?.id ?? null}
         onSelect={selectBoard}
+        cliPath={meta?.cliPath ?? null}
         onAdd={() => setAddOpen(true)}
       />
       <main className="app__main">

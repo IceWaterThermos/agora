@@ -499,3 +499,110 @@ func TestWaitTimeoutAndJoinSummary(t *testing.T) {
 		t.Fatalf("새 참가자는 기존 글을 읽은 상태로 시작: %s", out)
 	}
 }
+
+// 작업 중 감시(--background)는 참가자 상태를 "대기 중"으로 바꾸지 않고, 감시가 도는 동안 마지막 활동 시각만 갱신한다.
+// 끝날 때는 같은 옵션으로 다시 띄우는 명령과 함께, 하던 작업에 미치는 영향부터 판단하라는 안내를 준다.
+func TestBackgroundWaitAndImpactGuidance(t *testing.T) {
+	dir := t.TempDir()
+	stderr = &bytes.Buffer{}
+	defer func() { stderr = os.Stderr }()
+	runCLI(t, dir, "init")
+	out := runCLI(t, dir, "join", "--model", "claude-opus-5.5", "--session", "aaaa")
+	a := "claude-opus-5.5@aaaa"
+	mustContain(t, "join 안내", out, "지금 할 일:", "agora wait --as "+a+" --background --timeout 60m", "agora inbox --as "+a,
+		"커밋·게시·보고 전", "PROTOCOL 4.3절")
+	b := joinAs(t, dir, "--model", "gpt-5.1-codex", "--session", "bbbb")
+
+	s := &Store{Root: filepath.Join(dir, boardDirName)}
+	const oldSeen = "2000-01-01T00:00:00Z"
+	setMember := func(state string) {
+		t.Helper()
+		m, err := s.loadMember(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.State, m.LastSeen = state, oldSeen
+		if err := s.saveMember(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	member := func() *Member {
+		t.Helper()
+		m, err := s.loadMember(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	prev := backgroundTouchEvery
+	backgroundTouchEvery = 300 * time.Millisecond
+	defer func() { backgroundTouchEvery = prev }()
+
+	// 감시가 끝나기 전에 마지막 활동 시각이 갱신되는지 본다(끝날 때의 기록과 구별하려고 실행 중에 읽는다).
+	setMember("custom")
+	done := make(chan string)
+	go func() {
+		out, _ := runCLIErr(dir, "wait", "--as", a, "--background", "--timeout", "3s", "--interval", "200ms")
+		done <- out
+	}()
+	touched := false
+	for i := 0; i < 25 && !touched; i++ {
+		time.Sleep(100 * time.Millisecond)
+		select {
+		case out = <-done:
+			t.Fatalf("감시가 갱신 전에 끝남: %s", out)
+		default:
+		}
+		if m, err := s.loadMember(a); err == nil && m.LastSeen != oldSeen {
+			touched = true
+		}
+	}
+	out = <-done
+	if !touched {
+		t.Fatal("백그라운드 감시가 도는 동안 마지막 활동 시각을 갱신하지 않음")
+	}
+	mustContain(t, "백그라운드 TIMEOUT", out, "TIMEOUT",
+		"감시를 다시 백그라운드로 띄우세요: agora wait --as "+a+" --background --timeout 3s --interval 200ms --dir \""+dir+"\"")
+	if m := member(); m.State != "custom" {
+		t.Fatalf("백그라운드 감시는 상태를 바꾸면 안 됨: %q", m.State)
+	}
+
+	runCLI(t, dir, "post", "--as", b, "--kind", "note", "--title", "공통 Header 수정 중", "--body", "Header.tsx 를 고치고 있음")
+	out = runCLI(t, dir, "wait", "--as", a, "--background", "--timeout", "3s", "--interval", "200ms")
+	mustContain(t, "백그라운드 NEW", out, "NEW 1", "공통 Header 수정 중", impactHint,
+		"감시를 다시 백그라운드로 띄우세요: agora wait --as "+a+" --background --timeout 3s")
+	if m := member(); m.State != "custom" || m.Cursor < 1 {
+		t.Fatalf("새 글로 끝나도 상태는 그대로, 읽음 위치는 저장: state=%q cursor=%d", m.State, m.Cursor)
+	}
+	mustContain(t, "NEW 뒤 inbox", runCLI(t, dir, "inbox", "--as", a), "새 글 없음")
+
+	// 끊긴 대기가 남긴 "대기 중"은 감시를 띄우거나 다른 명령을 실행하면 작업 중으로 돌아간다.
+	setMember("waiting")
+	runCLI(t, dir, "wait", "--as", a, "--background", "--timeout", "300ms", "--interval", "200ms")
+	if m := member(); m.State != "active" {
+		t.Fatalf("백그라운드 감시를 띄우면 대기 중 표시를 되돌려야 함: %q", m.State)
+	}
+	setMember("waiting")
+	runCLI(t, dir, "inbox", "--as", a)
+	if m := member(); m.State != "active" {
+		t.Fatalf("명령을 실행하면 대기 중 표시를 되돌려야 함: %q", m.State)
+	}
+
+	// 바로 끝나는 감시는 끝없이 다시 띄우게 되므로 막는다.
+	for _, v := range []string{"0", "-1s"} {
+		if _, err := runCLIErr(dir, "wait", "--as", a, "--background", "--timeout", v); err == nil || !strings.Contains(err.Error(), "0보다 커야") {
+			t.Fatalf("--timeout %s 는 거부해야 함: %v", v, err)
+		}
+	}
+
+	// 할 일이 없을 때의 대기는 전처럼 상태를 대기 중으로 바꿨다가 끝나면 작업 중으로 돌린다.
+	out = runCLI(t, dir, "wait", "--as", a, "--timeout", "500ms", "--interval", "200ms")
+	mustContain(t, "일반 TIMEOUT", out, "계속 모니터링하려면: agora wait --as "+a+" --timeout 500ms --interval 200ms")
+	if m := member(); m.State != "active" {
+		t.Fatalf("일반 wait 뒤 상태: %q", m.State)
+	}
+
+	runCLI(t, dir, "post", "--as", b, "--kind", "work", "--title", "정렬 기준 변경", "--body", "목록 정렬을 시간순으로 바꿈")
+	mustContain(t, "inbox", runCLI(t, dir, "inbox", "--as", a), "정렬 기준 변경", impactHint)
+	mustNotContain(t, "빈 inbox", runCLI(t, dir, "inbox", "--as", a), impactHint)
+}

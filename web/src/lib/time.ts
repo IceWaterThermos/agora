@@ -1,4 +1,4 @@
-// 시간 표시 도우미. 서버 시간은 RFC3339 문자열이다.
+// 시간 표시 도우미. 앱 백엔드가 주는 시간은 RFC3339 문자열이다.
 
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n)

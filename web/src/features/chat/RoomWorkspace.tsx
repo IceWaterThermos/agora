@@ -117,7 +117,7 @@ export function RoomWorkspace({ board, room, rooms, onActivity, onRequestUpgrade
         <ChatHeader room={room} topic={topic} members={members} />
         {!connected ? (
           <p className="chat-offline" role="status">
-            실시간 연결이 끊겼습니다. 다시 연결하는 중…
+            실시간 구독을 시작하지 못했습니다. 방을 다시 열면 다시 시도합니다.
           </p>
         ) : null}
         <Timeline

@@ -62,12 +62,8 @@ func TestRegistryDoesNotResolveEntryPaths(t *testing.T) {
 	if got, found, err := findBoard(entryID(missing)); err != nil || !found || got.Path != missing {
 		t.Fatalf("없는 경로 항목도 찾아져야 함: %+v %v %v", got, found, err)
 	}
-	// 웹 목록 응답의 ID 도 항목 경로를 펼치지 않고 계산한다(없는 경로 항목은 폴더 확인 뒤 바로 돌아온다).
-	if sum := (&webServer{}).summary(RegistryEntry{Path: missing, Name: filepath.Base(missing)}); sum.ID != entryID(missing) {
-		t.Fatalf("summary ID 가 entryID 와 다름: %s", sum.ID)
-	}
 	if n := len(calls()); n != 0 {
-		t.Fatalf("loadRegistry·findBoard·summary 는 경로를 펼치면 안 됨: %v", calls())
+		t.Fatalf("loadRegistry·findBoard 는 경로를 펼치면 안 됨: %v", calls())
 	}
 
 	// 등록은 입력 경로 하나만 펼친다. 기존 항목 경로는 펼치지 않는다.

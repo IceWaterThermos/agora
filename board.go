@@ -122,7 +122,7 @@ type InitReport struct {
 	Warnings     []string `json:"-"`                // 서명 키를 만들지 못한 경우 등 치명적이지 않은 문제
 }
 
-// initBoard 는 CLI init 과 웹이 함께 쓰는 핵심 로직이다. base 는 프로젝트 디렉터리이며 끝이 .agora 면 상위로 바꾼다.
+// initBoard 는 CLI init 과 앱이 함께 쓰는 핵심 로직이다. base 는 프로젝트 디렉터리이며 끝이 .agora 면 상위로 바꾼다.
 // 디렉터리·PROTOCOL 쓰기 같은 치명적 실패만 error 이고, 지침 파일 실패는 AgentFiles 에만 기록한다.
 func initBoard(base string, opt InitOptions) (*InitReport, error) {
 	base, err := normalizeBoardPath(base)
@@ -195,7 +195,7 @@ func initBoard(base string, opt InitOptions) (*InitReport, error) {
 		info := &BoardInfo{Format: latestFormat, AgoraVersion: version, Created: time.Now().Format(time.RFC3339)}
 		info.Upgraded = info.Created
 		if info.UserKey, err = userPublicKey(true); err != nil {
-			rep.Warnings = append(rep.Warnings, fmt.Sprintf("사용자 서명 키를 만들지 못했습니다(웹 사용자 지시를 쓰려면 필요): %v", err))
+			rep.Warnings = append(rep.Warnings, fmt.Sprintf("사용자 서명 키를 만들지 못했습니다(앱의 사용자 지시를 쓰려면 필요): %v", err))
 		}
 		if err := writeBoardInfo(root, info); err != nil {
 			return nil, err
@@ -217,7 +217,7 @@ const (
 )
 
 // rekeyAction 은 서명 키가 이 PC 와 다를 때 계획에 보여 주는 선택 행동이다. "패치 필요" 판단에는 넣지 않는다.
-const rekeyAction = "(선택) 서명 키를 이 PC의 키로 교체: 지금은 웹에서 보내는 사용자 지시가 거부됩니다"
+const rekeyAction = "(선택) 서명 키를 이 PC의 키로 교체: 지금은 앱에서 보내는 사용자 지시가 거부됩니다"
 const rekeyStep = "서명 키를 이 PC의 키로 교체(이전 사용자 글은 서명 확인 실패로 표시됨)"
 
 type UpgradeOptions struct {
@@ -551,18 +551,8 @@ func upgradeBoard(base string, opt UpgradeOptions) (*UpgradeReport, error) {
 	// 5. 공지
 	if opt.Notice && changed {
 		if ms, err := s.members(); err == nil && len(ms) > 0 {
-			n := &Message{
-				From:  SystemID,
-				Kind:  KindNote,
-				Room:  RoomAll,
-				Title: "게시판이 agora " + version + " 형식으로 갱신되었습니다",
-				Body: "바뀐 점\n" +
-					"- 사용자가 agora 웹에서 방에 지시를 보낼 수 있습니다. 서명이 확인된 글은 [사용자 지시 ✔]로 표시되며, 세션에서 사용자가 직접 한 지시처럼 다룹니다.\n" +
-					"- 사용자 지시를 처리했으면(또는 막히면) agora reply <번호> --as <내ID> --kind answer 로 결과를 남깁니다.\n" +
-					"- `agora version` 이 " + version + " 보다 낮으면 사용자 지시를 알아보지 못합니다. 사용자에게 agora 실행 파일 교체를 요청하세요.\n" +
-					"- 이번 갱신: " + strings.Join(rep.Steps, "; ") + "\n\n" +
-					"agora protocol --as <내ID> 로 규칙을 다시 읽으세요.",
-			}
+			title, body := renderUpgradeNotice(rep.Steps)
+			n := &Message{From: SystemID, Kind: KindNote, Room: RoomAll, Title: title, Body: body}
 			if err := s.addMessage(n); err != nil {
 				rep.Steps = append(rep.Steps, fmt.Sprintf("경고: 갱신 공지를 올리지 못했습니다: %v", err))
 			} else {
@@ -581,7 +571,7 @@ func fillUserKey(info *BoardInfo) string {
 	}
 	key, err := userPublicKey(true)
 	if err != nil {
-		return fmt.Sprintf("경고: 사용자 서명 키를 만들지 못했습니다(웹 사용자 지시에 필요): %v", err)
+		return fmt.Sprintf("경고: 사용자 서명 키를 만들지 못했습니다(앱의 사용자 지시에 필요): %v", err)
 	}
 	info.UserKey = key
 	return ""

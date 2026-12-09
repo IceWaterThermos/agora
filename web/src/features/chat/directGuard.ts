@@ -2,8 +2,8 @@
 import type { BoardSummary } from '../../api'
 
 /**
- * 웹에서 사용자 지시를 보낼 수 없을 때의 안내 문구. 보낼 수 있으면 null.
- * 판단은 서버가 계산한 canDirect 만 따른다(needsUpgrade 만으로는 막히지 않는다).
+ * 앱에서 사용자 지시를 보낼 수 없을 때의 안내 문구. 보낼 수 있으면 null.
+ * 판단은 앱 백엔드가 계산한 canDirect 만 따른다(needsUpgrade 만으로는 막히지 않는다).
  * 서명 키가 이 PC와 다르면 키 교체를, 그 밖(키 없는 형식 등)이면 패치를 안내한다.
  */
 export function directBlockedMessage(board: Pick<BoardSummary, 'canDirect' | 'keyMismatch'>): string | null {

@@ -12,7 +12,7 @@ type RemoveBoardDialogProps = {
   onRemoved: () => void
 }
 
-/** 게시판을 웹 목록에서만 빼는 확인 대화상자. .agora 와 게시판 데이터는 지우지 않는다. */
+/** 게시판을 앱 목록에서만 빼는 확인 대화상자. .agora 와 게시판 데이터는 지우지 않는다. */
 export function RemoveBoardDialog(props: RemoveBoardDialogProps) {
   // 열릴 때마다 새로 마운트해 오류·진행 상태를 초기화한다.
   return props.open ? <RemoveBoardDialogBody {...props} /> : null
@@ -42,7 +42,7 @@ function RemoveBoardDialogBody({ board, onClose, onRemoved }: RemoveBoardDialogP
       width={480}
       busy={busy}
       title="목록에서 제거"
-      description={`‘${board.name}’을 agora 웹 목록에서 뺍니다. 프로젝트의 .agora 폴더와 게시판 데이터는 지우지 않습니다.`}
+      description={`‘${board.name}’ 게시판을 agora 앱 목록에서 뺍니다. 프로젝트의 .agora 폴더와 게시판 데이터는 지우지 않습니다.`}
       footer={
         <>
           <Button variant="neutral" onClick={onClose} disabled={busy}>

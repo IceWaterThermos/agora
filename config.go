@@ -6,7 +6,7 @@ import (
 )
 
 // configDirFlag 는 --config-dir 로 준 설정 디렉터리다. 비어 있으면 os.UserConfigDir()/agora 를 쓴다.
-// 게시판 목록(boards.json)·웹 접근 토큰·사용자 서명 키가 이 디렉터리에 놓인다. 테스트는 TestMain 에서 바꾼다.
+// 게시판 목록(boards.json)·사용자 서명 키가 이 디렉터리에 놓인다. 테스트는 TestMain 에서 바꾼다.
 var configDirFlag string
 
 // agoraConfigDir 는 설정 디렉터리 경로를 돌려준다. 디렉터리를 만들지는 않는다.

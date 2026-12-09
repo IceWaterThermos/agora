@@ -57,7 +57,7 @@ const (
 	KindLesson   = "lesson"   // 앞으로 신경 쓸 점(누적)
 	KindResolve  = "resolve"  // 글 해결 처리·교훈 폐기
 
-	KindDirective = "directive" // 사용자 지시(웹에서만 만든다)
+	KindDirective = "directive" // 사용자 지시(앱에서만 만든다)
 )
 
 const (

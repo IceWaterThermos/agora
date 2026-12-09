@@ -9,8 +9,6 @@ import (
 	"strings"
 )
 
-const version = "0.3.0"
-
 // 테스트에서 출력을 가로챌 수 있게 표준 출력 대신 이 변수를 쓴다.
 var (
 	stdout io.Writer = os.Stdout
@@ -53,7 +51,9 @@ const usage = `agora — 같은 작업 디렉터리의 AI 세션끼리 작업을
   agora lesson --as <ID> --body "앞으로 지킬 점" [--room <방>|all] [--to <대상>] [--ref <글번호>]
 
 읽기
-  agora wait    --as <ID> [--timeout 10m] [--interval 2s]   나에게 온 새 글이 올 때까지 대기
+  agora wait    --as <ID> [--timeout 10m] [--interval 2s] [--background]
+                                                            나에게 온 새 글이 올 때까지 대기
+      --background: 작업하면서 백그라운드로 띄워 두는 감시. 참가자 상태를 "대기 중"으로 바꾸지 않는다.
   agora inbox   --as <ID> [--peek]                          안 읽은 글 (--peek: 읽음 처리 안 함)
   agora list    [--room <방> | --as <ID>] [--open] [--kind work] [--from <ID>] [--limit 20] [--all]
   agora show    <글번호>                                     스레드 전체
@@ -61,14 +61,9 @@ const usage = `agora — 같은 작업 디렉터리의 AI 세션끼리 작업을
   agora watch   [--room <방>] [--last 10] [--interval 2s]   (사람용) 게시판 실시간 보기
   agora protocol [--as <ID>]                                AI용 협업 규칙 출력
 
-웹 관리 화면
-  agora web [--port 7420] [--no-open]
-      127.0.0.1 에서만 듣는 웹 관리 화면. 게시판 만들기·등록·패치, 방 관리, 실시간 대화, 사용자 지시 보내기.
-      시작할 때 출력되는 주소(접근 토큰 포함)로 연다. --no-open: 브라우저를 자동으로 열지 않는다.
-
 공통 옵션
   --dir <경로>   프로젝트 디렉터리 또는 .agora 경로 (기본: 현재 위치에서 상위로 .agora 탐색)
-  --config-dir <경로>  게시판 목록·웹 접근 토큰·사용자 서명 키를 둘 디렉터리 (기본: 사용자 설정 디렉터리의 agora)
+  --config-dir <경로>  게시판 목록·사용자 서명 키를 둘 디렉터리 (기본: 사용자 설정 디렉터리의 agora)
 
 대상(<대상>) 표기
   참가자 ID(claude-opus-5.5@6c382c18), 모델명(gpt-5.1-codex), 모델 계열(claude, gpt, gemini), all
@@ -99,8 +94,6 @@ func run(args []string) error {
 		return cmdInit(rest)
 	case "upgrade":
 		return cmdUpgrade(rest)
-	case "web":
-		return cmdWeb(rest)
 	case "join":
 		return cmdJoin(rest)
 	case "who":

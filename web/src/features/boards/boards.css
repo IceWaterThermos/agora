@@ -53,6 +53,57 @@
   min-height: 0;
 }
 
+/* AI 세션용 CLI 경로 */
+.cli-path {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--sds-size-space-100);
+  min-width: 0;
+  padding: var(--sds-size-space-200) var(--sds-size-space-200) 0;
+  border-top: var(--sds-size-stroke-border) solid var(--sds-color-border-default-default);
+}
+
+.cli-path__title {
+  font-weight: var(--sds-typography-body-font-weight-strong);
+  color: var(--sds-color-text-neutral-tertiary);
+}
+
+.cli-path__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sds-size-space-200);
+  min-width: 0;
+}
+
+.cli-path__value {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--sds-typography-body-size-small);
+  line-height: var(--sds-typography-code-line-height);
+  color: var(--sds-color-text-default-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cli-path__missing {
+  font-size: var(--sds-typography-body-size-small);
+  line-height: var(--sds-typography-body-line-height);
+  color: var(--sds-color-text-neutral-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.cli-path__status {
+  min-height: calc(var(--sds-typography-body-line-height) * 1em);
+  font-size: var(--sds-typography-body-size-small);
+  color: var(--sds-color-text-positive-tertiary);
+}
+
+.cli-path__status--failed {
+  color: var(--sds-color-text-danger-default);
+}
+
 .board-item {
   display: flex;
   flex-direction: column;
@@ -302,14 +353,4 @@
 .status-screen__description {
   color: var(--sds-color-text-neutral-tertiary);
   overflow-wrap: anywhere;
-}
-
-.status-screen__lead {
-  font-size: var(--sds-typography-body-size-medium);
-  font-weight: var(--sds-typography-body-font-weight-strong);
-}
-
-.status-screen code {
-  font-size: 0.95em;
-  color: var(--sds-color-text-default-default);
 }

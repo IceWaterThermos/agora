@@ -1,0 +1,13 @@
+{
+  "name": "agora-desktop",
+  "private": true,
+  "version": "0.4.0",
+  "type": "module",
+  "scripts": {
+    "tauri": "tauri",
+    "build:cli": "node scripts/build-cli.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

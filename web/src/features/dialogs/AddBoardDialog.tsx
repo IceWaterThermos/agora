@@ -1,10 +1,10 @@
 import { useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { open as openFolderDialog } from '@tauri-apps/plugin-dialog'
 import { api, errorMessage } from '../../api'
 import type { AddBoardResponse, BoardSummary, FileResult } from '../../api'
 import { Button, CheckboxField, Dialog, IconFolder, InputField, RadioGroup } from '../../components'
 import { FileResultList } from './ResultList'
-import { FolderBrowser } from './FolderBrowser'
 import { useOpenReset } from './useOpenReset'
 import './dialogs.css'
 
@@ -21,22 +21,19 @@ export function AddBoardDialog({ open, onClose, onAdded }: Props) {
   const [path, setPath] = useState('')
   const [agentFiles, setAgentFiles] = useState(false)
   const [force, setForce] = useState(false)
-  const [browsing, setBrowsing] = useState(false)
-  const [pickedHasAgora, setPickedHasAgora] = useState<boolean | null>(null)
+  const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<AddBoardResponse | null>(null)
   const pathRef = useRef<HTMLInputElement>(null)
   const formId = useId()
-  const browserId = useId()
 
   useOpenReset(open, () => {
     setMode('init')
     setPath('')
     setAgentFiles(false)
     setForce(false)
-    setBrowsing(false)
-    setPickedHasAgora(null)
+    setPicking(false)
     setBusy(false)
     setError('')
     setResult(null)
@@ -44,6 +41,23 @@ export function AddBoardDialog({ open, onClose, onAdded }: Props) {
 
   const trimmed = path.trim()
   const isInit = mode === 'init'
+
+  // OS 폴더 대화상자로 폴더를 고른다. 취소하면 입력칸을 그대로 둔다.
+  const browse = async () => {
+    if (picking || busy) return
+    setPicking(true)
+    try {
+      const picked = await openFolderDialog({ directory: true, multiple: false })
+      if (typeof picked === 'string' && picked !== '') {
+        setPath(picked)
+        setError('')
+      }
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setPicking(false)
+    }
+  }
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
@@ -95,6 +109,13 @@ export function AddBoardDialog({ open, onClose, onAdded }: Props) {
           <h3 className="dlg-section__label">처리 결과</h3>
           <FileResultList items={items} label="처리 결과" />
         </section>
+        {report.backup ? (
+          <section className="dlg-section">
+            <p className="dlg-note">
+              이전 PROTOCOL.md 백업: <span className="mono">{report.backup}</span>
+            </p>
+          </section>
+        ) : null}
       </Dialog>
     )
   }
@@ -141,41 +162,18 @@ export function AddBoardDialog({ open, onClose, onAdded }: Props) {
           placeholder="예: C:\project\my-app"
           autoComplete="off"
           spellCheck={false}
-          onChange={(event) => {
-            setPath(event.target.value)
-            setPickedHasAgora(null)
-          }}
+          onChange={(event) => setPath(event.target.value)}
           endSlot={
             <Button
               variant="neutral"
               iconStart={<IconFolder size={16} />}
-              aria-expanded={browsing}
-              aria-controls={browserId}
-              onClick={() => setBrowsing((v) => !v)}
+              disabled={picking || busy}
+              onClick={() => void browse()}
             >
               찾아보기
             </Button>
           }
         />
-
-        {browsing ? (
-          <div id={browserId}>
-            <FolderBrowser
-              initialPath={trimmed}
-              value={path}
-              onPick={(picked, hasAgora) => {
-                setPath(picked)
-                setPickedHasAgora(hasAgora)
-              }}
-            />
-          </div>
-        ) : null}
-
-        {mode === 'register' && pickedHasAgora === false ? (
-          <p className="dlg-warning" role="status">
-            선택한 폴더에 .agora 가 보이지 않습니다. 새 게시판은 &quot;새로 만들기 (init)&quot;로 만드세요.
-          </p>
-        ) : null}
 
         <div className="dlg-options">
           <CheckboxField

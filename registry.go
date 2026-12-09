@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// 게시판 목록(레지스트리)은 이 PC 에서 agora 웹이 관리하는 게시판의 경로 목록이다.
+// 게시판 목록(레지스트리)은 이 PC 에서 agora 앱이 관리하는 게시판의 경로 목록이다.
 // 설정 디렉터리의 boards.json 에 있으며, 게시판 ID 는 경로에서 계산해 저장하지 않는다.
 
 const registryFileName = "boards.json"

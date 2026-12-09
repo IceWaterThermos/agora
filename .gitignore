@@ -7,3 +7,12 @@
 .agora/
 
 web/node_modules/
+
+# 화면 빌드 결과(Tauri 빌드가 만든다)
+web/dist/
+
+# 데스크톱 앱(Tauri) 빌드 산출물과 의존성
+desktop/node_modules/
+desktop/target/
+# npm run build:cli 가 만드는 Go CLI 사이드카
+desktop/binaries/

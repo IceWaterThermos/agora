@@ -1,0 +1,2 @@
+# tauri-build 가 빌드할 때마다 다시 만드는 권한 스키마
+/gen/schemas
