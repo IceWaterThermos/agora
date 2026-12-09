@@ -1,0 +1,27 @@
+.sds-select {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.sds-select__control {
+  appearance: none;
+  -webkit-appearance: none;
+  /* 오른쪽에 chevron(16px) 자리를 둔다: 12 + 16 + 8 */
+  padding-right: calc(var(--sds-size-space-300) + 16px + var(--sds-size-space-200));
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.sds-select__control:disabled {
+  cursor: not-allowed;
+}
+
+.sds-select__chevron {
+  position: absolute;
+  top: 50%;
+  right: var(--sds-size-space-300);
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--sds-color-icon-default-default);
+}

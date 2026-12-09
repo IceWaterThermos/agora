@@ -1,0 +1,102 @@
+.sds-drawer {
+  /* 기본 모달 배치(가운데 정렬)를 오른쪽 전체 높이로 바꾼다. */
+  inset: 0 0 0 auto;
+  width: var(--agora-drawer-width);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-left: var(--sds-size-stroke-border) solid var(--sds-color-border-default-default);
+  background: var(--sds-color-background-default-default);
+  box-shadow: var(--sds-effect-drop-shadow-500);
+  color: var(--sds-color-text-default-default);
+}
+
+.sds-drawer[open] {
+  animation: sds-drawer-in 160ms ease-out;
+}
+
+@keyframes sds-drawer-in {
+  from {
+    transform: translateX(var(--sds-size-space-600));
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sds-drawer[open] {
+    animation: none;
+  }
+}
+
+.sds-drawer::backdrop {
+  background: var(--sds-color-background-utilities-scrim);
+}
+
+.sds-drawer__surface {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.sds-drawer__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sds-size-space-200);
+  padding: var(--sds-size-space-300) var(--sds-size-space-400);
+  border-bottom: var(--sds-size-stroke-border) solid var(--sds-color-border-default-default);
+}
+
+.sds-drawer__titles {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sds-drawer__title {
+  font-size: var(--sds-typography-body-size-medium);
+  font-weight: var(--sds-typography-body-font-weight-strong);
+  line-height: var(--sds-typography-body-line-height);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sds-drawer__subtitle {
+  font-size: var(--sds-typography-body-size-small);
+  line-height: var(--sds-typography-body-line-height);
+  color: var(--sds-color-text-neutral-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sds-drawer__scope {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Figma Thread Messages: 옅은 배경, 안쪽 여백 12, 항목 간격 8 */
+.sds-drawer__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--sds-size-space-200);
+  min-height: 0;
+  padding: var(--sds-size-space-300);
+  overflow-y: auto;
+  background: var(--sds-color-background-brand-tertiary);
+}
+
+.sds-drawer__footer {
+  flex: none;
+  padding: var(--sds-size-space-300) var(--sds-size-space-400);
+  border-top: var(--sds-size-stroke-border) solid var(--sds-color-border-default-default);
+  background: var(--sds-color-background-default-default);
+}

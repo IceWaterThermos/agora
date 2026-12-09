@@ -1,0 +1,35 @@
+.sds-radio .sds-choice__box {
+  border-radius: var(--sds-size-radius-full);
+}
+
+.sds-radio .sds-choice__input:checked + .sds-choice__box {
+  border-color: var(--sds-color-border-brand-default);
+}
+
+/* 선택 표시: 바깥 테두리와 안쪽 점 사이에 1px 틈을 둔다(Figma). */
+.sds-radio .sds-choice__input:checked + .sds-choice__box::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: var(--sds-size-radius-full);
+  background: var(--sds-color-background-brand-default);
+}
+
+.sds-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sds-size-space-100);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sds-radio-group__legend {
+  padding: 0;
+  margin-bottom: var(--sds-size-space-100);
+  font-size: var(--sds-typography-body-size-small);
+  font-weight: var(--sds-typography-body-font-weight-strong);
+  line-height: var(--sds-typography-body-line-height);
+  color: var(--sds-color-text-neutral-tertiary);
+}

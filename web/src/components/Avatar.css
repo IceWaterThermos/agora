@@ -1,0 +1,58 @@
+.sds-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--sds-size-radius-full);
+  font-family: var(--sds-typography-body-font-family);
+  font-weight: var(--sds-typography-body-font-weight-regular);
+  line-height: var(--sds-typography-body-line-height);
+  text-align: center;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.sds-avatar--small {
+  width: 24px;
+  height: 24px;
+  font-size: var(--sds-typography-body-size-small);
+}
+
+.sds-avatar--medium {
+  width: 32px;
+  height: 32px;
+  font-size: var(--sds-typography-body-size-medium);
+}
+
+.sds-avatar--claude {
+  background: var(--sds-color-background-warning-default);
+  color: var(--sds-color-text-warning-on-warning);
+}
+
+.sds-avatar--gpt {
+  background: var(--sds-color-background-positive-default);
+  color: var(--sds-color-text-positive-on-positive);
+}
+
+.sds-avatar--gemini {
+  background: var(--sds-color-blue-500);
+  color: var(--sds-color-text-brand-on-brand);
+}
+
+.sds-avatar--other {
+  background: var(--sds-color-background-neutral-default);
+  color: var(--sds-color-text-neutral-on-neutral);
+}
+
+.sds-avatar--more {
+  background: var(--sds-color-background-neutral-tertiary);
+  color: var(--sds-color-text-default-default);
+}
+
+/* Figma Participants: 24px 아바타를 26px 간격으로 배치 */
+.sds-avatar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sds-size-space-050);
+}

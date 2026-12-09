@@ -1,0 +1,171 @@
+/* 참가자 패널. Figma Members Panel(7:503), Member Card(6:157). */
+.members-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--sds-size-space-300);
+  width: var(--agora-members-panel-width);
+  min-height: 0;
+  padding: var(--sds-size-space-400) var(--sds-size-space-300);
+  overflow-y: auto;
+  border-left: var(--sds-size-stroke-border) solid var(--sds-color-border-default-default);
+  background: var(--sds-color-background-default-default);
+}
+
+.members-panel__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sds-size-space-300);
+  min-width: 0;
+}
+
+.members-panel__label {
+  font-size: var(--sds-typography-body-size-small);
+  font-weight: var(--sds-typography-body-font-weight-strong);
+  line-height: var(--sds-typography-body-line-height);
+  color: var(--sds-color-text-neutral-tertiary);
+}
+
+.members-panel__empty {
+  font-size: var(--sds-typography-body-size-small);
+  line-height: var(--sds-typography-body-line-height);
+  color: var(--sds-color-text-neutral-tertiary);
+}
+
+.members-panel__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sds-size-space-300);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.members-panel__list--tight {
+  gap: var(--sds-size-space-100);
+}
+
+/* ── 참가자 카드 ── */
+.member-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sds-size-space-150);
+  min-width: 0;
+  padding: var(--sds-size-space-300);
+  border: var(--sds-size-stroke-border) solid var(--sds-color-border-default-default);
+  border-radius: var(--sds-size-radius-200);
+  background: var(--sds-color-background-default-default);
+  font-size: var(--sds-typography-body-size-small);
+  line-height: var(--sds-typography-body-line-height);
+}
+
+.member-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sds-size-space-200);
+  min-width: 0;
+}
+
+.member-card__head > .sds-avatar {
+  flex: none;
+}
+
+.member-card__ids {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.member-card__id,
+.member-card__model {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-card__id {
+  font-weight: var(--sds-typography-body-font-weight-strong);
+  color: var(--sds-color-text-default-default);
+}
+
+.member-card__model {
+  color: var(--sds-color-text-neutral-tertiary);
+}
+
+.member-card__focus {
+  display: flex;
+  gap: var(--sds-size-space-200);
+  min-width: 0;
+}
+
+.member-card__key {
+  flex: none;
+  color: var(--sds-color-text-neutral-tertiary);
+}
+
+.member-card__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sds-color-text-default-default);
+}
+
+.member-card__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sds-size-space-200);
+  min-width: 0;
+}
+
+.member-card__foot > .sds-tag {
+  flex: none;
+}
+
+.member-card__seen {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sds-color-text-neutral-tertiary);
+}
+
+/* ── 열린 글 행 ── */
+.open-post {
+  display: flex;
+  align-items: center;
+  gap: var(--sds-size-space-200);
+  width: 100%;
+  min-width: 0;
+  padding: var(--sds-size-space-100) var(--sds-size-space-200);
+  border: 0;
+  border-radius: var(--sds-size-radius-100);
+  background: var(--sds-color-background-brand-tertiary);
+  text-align: left;
+  font-size: var(--sds-typography-body-size-small);
+  line-height: var(--sds-typography-body-line-height);
+  color: var(--sds-color-text-default-default);
+  cursor: pointer;
+}
+
+.open-post:hover {
+  background: var(--sds-color-background-brand-secondary);
+}
+
+.open-post__num {
+  flex: none;
+  color: var(--sds-color-text-neutral-tertiary);
+}
+
+.open-post__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 좁은 창(최소 폭 1200px)에서 대화 열과 입력창이 쓸 폭을 남긴다. */
+@media (max-width: 1359px) {
+  .members-panel {
+    width: 240px;
+  }
+}

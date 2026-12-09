@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -55,6 +56,13 @@ const (
 	KindReply    = "reply"    // 일반 답글
 	KindLesson   = "lesson"   // 앞으로 신경 쓸 점(누적)
 	KindResolve  = "resolve"  // 글 해결 처리·교훈 폐기
+
+	KindDirective = "directive" // 사용자 지시(웹에서만 만든다)
+)
+
+const (
+	UserID   = "user"  // 사용자 글의 보낸 사람(예약어). 참가자 ID(모델@세션)가 될 수 없다.
+	SystemID = "agora" // 게시판 시스템 글(갱신 공지 등)의 보낸 사람
 )
 
 type Message struct {
@@ -69,6 +77,7 @@ type Message struct {
 	Files   []string `json:"files,omitempty"`
 	Body    string   `json:"body,omitempty"`
 	Time    string   `json:"time"`
+	Sig     string   `json:"sig,omitempty"` // 사용자 글의 Ed25519 서명(base64 표준 인코딩)
 }
 
 type Member struct {
@@ -205,7 +214,20 @@ func (s *Store) reserveID() (int, error) {
 	return 0, errors.New("글 번호를 예약하지 못했습니다")
 }
 
-func (s *Store) addMessage(m *Message) error {
+func (s *Store) addMessage(m *Message) error { return s.writeMessage(m, nil) }
+
+// addMessageSigned 는 사용자 글을 쓴다. 번호 예약 → ID·Thread·Time 채움 → priv 로 서명 → 기록 순서이며,
+// 보낸 사람은 UserID 로 정해진다. 예약·원자적 기록·실패 시 번호 정리는 addMessage 와 같다.
+func (s *Store) addMessageSigned(m *Message, priv ed25519.PrivateKey) error {
+	if len(priv) != ed25519.PrivateKeySize {
+		return errors.New("사용자 서명 키가 올바르지 않습니다")
+	}
+	m.From = UserID
+	return s.writeMessage(m, priv)
+}
+
+// writeMessage 는 글 번호를 예약해 글을 기록한다. priv 가 있으면 번호·시각을 채운 뒤 파일에 쓰기 전에 서명한다.
+func (s *Store) writeMessage(m *Message, priv ed25519.PrivateKey) error {
 	id, err := s.reserveID()
 	if err != nil {
 		return err
@@ -216,6 +238,9 @@ func (s *Store) addMessage(m *Message) error {
 	}
 	if m.Time == "" {
 		m.Time = time.Now().Format(time.RFC3339)
+	}
+	if priv != nil {
+		signMessage(m, priv)
 	}
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
@@ -625,4 +650,12 @@ func buildIndex(msgs []Message) *boardIndex {
 		}
 	}
 	return ix
+}
+
+// isOpenRoot 는 해결되지 않은 시작 글(work·question·directive)인지 알려 준다. "열린 글" 계산은 모두 이것을 쓴다.
+func isOpenRoot(m Message, ix *boardIndex) bool {
+	if m.ReplyTo != 0 || ix.resolved[m.ID] != nil {
+		return false
+	}
+	return m.Kind == KindWork || m.Kind == KindQuestion || m.Kind == KindDirective
 }

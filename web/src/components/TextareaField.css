@@ -1,0 +1,8 @@
+.sds-field__control--textarea {
+  display: block;
+  height: auto;
+  min-height: 80px;
+  padding: var(--sds-size-space-300) var(--sds-size-space-400);
+  line-height: var(--sds-typography-body-line-height);
+  resize: vertical;
+}

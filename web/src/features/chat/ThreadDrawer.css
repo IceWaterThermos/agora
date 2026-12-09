@@ -1,0 +1,95 @@
+/* 스레드 서랍 본문 상태와 아래 입력 영역. Figma 06 스레드 보기(11:1072). */
+.thread-state {
+  margin: auto;
+  max-width: 360px;
+  text-align: center;
+  font-size: var(--sds-typography-body-size-small);
+  line-height: var(--sds-typography-body-line-height);
+  color: var(--sds-color-text-neutral-tertiary);
+}
+
+.thread-state--error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sds-size-space-200);
+  color: var(--sds-color-text-danger-default);
+  overflow-wrap: anywhere;
+}
+
+.thread-end {
+  flex: none;
+  height: 0;
+}
+
+.thread-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sds-size-space-200);
+  min-width: 0;
+}
+
+.thread-footer__chip {
+  display: flex;
+}
+
+.thread-reply .sds-field__control--textarea {
+  height: 80px;
+  resize: none;
+}
+
+.thread-footer__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sds-size-space-200);
+  min-width: 0;
+}
+
+.thread-footer__note {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--sds-typography-body-size-small);
+  line-height: var(--sds-typography-body-line-height);
+  color: var(--sds-color-text-neutral-tertiary);
+}
+
+.thread-footer__row > .sds-button {
+  flex: none;
+}
+
+.thread-footer__error {
+  font-size: var(--sds-typography-body-size-small);
+  line-height: var(--sds-typography-body-line-height);
+  color: var(--sds-color-text-danger-default);
+  overflow-wrap: anywhere;
+}
+
+/* canDirect 가 false 일 때 답글 입력 위에 보이는 안내 */
+.thread-footer__warn {
+  padding: var(--sds-size-space-200) var(--sds-size-space-300);
+  border-radius: var(--sds-size-radius-200);
+  background: var(--sds-color-background-warning-tertiary);
+  color: var(--sds-color-text-warning-on-warning-secondary);
+  font-size: var(--sds-typography-body-size-small);
+  line-height: var(--sds-typography-body-line-height);
+}
+
+/* 해결 요약 입력: 답글 입력 위에 펼쳐진다 */
+.thread-resolve {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sds-size-space-200);
+  padding: var(--sds-size-space-300);
+  border: var(--sds-size-stroke-border) solid var(--sds-color-border-default-default);
+  border-radius: var(--sds-size-radius-200);
+  background: var(--sds-color-background-brand-tertiary);
+}
+
+.thread-resolve__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sds-size-space-200);
+}

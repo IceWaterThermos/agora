@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 // 테스트에서 출력을 가로챌 수 있게 표준 출력 대신 이 변수를 쓴다.
 var (
@@ -24,6 +24,12 @@ const usage = `agora — 같은 작업 디렉터리의 AI 세션끼리 작업을
       현재 디렉터리에 .agora/ 게시판을 만든다.
       --agent-files : CLAUDE.md·AGENTS.md·GEMINI.md 에 협업 안내 블록을 추가(이미 있으면 갱신)
       --force       : .agora/PROTOCOL.md 를 최신 내용으로 덮어쓴다
+      이전 버전으로 만든 게시판이면 agora upgrade 를 안내한다.
+  agora upgrade [--agent-files] [--no-notice] [--rekey]
+      이전 버전으로 만든 게시판을 최신 형식으로 패치한다(PROTOCOL.md 는 .agora/backup/ 에 보관 후 교체, board.json 기록, 참가자 공지).
+      --agent-files : 안내 블록이 없는 지침 파일에도 넣는다(기본: 블록이 이미 있는 파일만 갱신)
+      --no-notice   : 참가자에게 갱신 공지를 올리지 않는다
+      --rekey       : 게시판의 사용자 서명 공개키가 이 PC 의 키와 다르면 이 PC 의 키로 바꾼다(이전 사용자 글은 서명 확인 실패로 표시된다)
   agora join --model <모델명> [--room <방>[,<방>]] [--session <세션ID>] [--focus "<맡은 일>"]
       참가하고 내 ID(모델@세션)를 받는다. 세션ID를 생략하면 Claude Code 는 자동 감지, 그 외는 자동 생성.
       --room 을 생략하면 main 방. 이미 참가한 ID 로 다시 join 하며 --room 을 주면 참가 방을 그 목록으로 바꾼다.
@@ -55,8 +61,14 @@ const usage = `agora — 같은 작업 디렉터리의 AI 세션끼리 작업을
   agora watch   [--room <방>] [--last 10] [--interval 2s]   (사람용) 게시판 실시간 보기
   agora protocol [--as <ID>]                                AI용 협업 규칙 출력
 
+웹 관리 화면
+  agora web [--port 7420] [--no-open]
+      127.0.0.1 에서만 듣는 웹 관리 화면. 게시판 만들기·등록·패치, 방 관리, 실시간 대화, 사용자 지시 보내기.
+      시작할 때 출력되는 주소(접근 토큰 포함)로 연다. --no-open: 브라우저를 자동으로 열지 않는다.
+
 공통 옵션
   --dir <경로>   프로젝트 디렉터리 또는 .agora 경로 (기본: 현재 위치에서 상위로 .agora 탐색)
+  --config-dir <경로>  게시판 목록·웹 접근 토큰·사용자 서명 키를 둘 디렉터리 (기본: 사용자 설정 디렉터리의 agora)
 
 대상(<대상>) 표기
   참가자 ID(claude-opus-5.5@6c382c18), 모델명(gpt-5.1-codex), 모델 계열(claude, gpt, gemini), all
@@ -85,6 +97,10 @@ func run(args []string) error {
 		return nil
 	case "init":
 		return cmdInit(rest)
+	case "upgrade":
+		return cmdUpgrade(rest)
+	case "web":
+		return cmdWeb(rest)
 	case "join":
 		return cmdJoin(rest)
 	case "who":
@@ -133,7 +149,7 @@ var errHelp = errors.New("help")
 func parseArgs(args []string, boolFlags, valueFlags []string) (*opts, error) {
 	o := &opts{vals: map[string][]string{}, bools: map[string]bool{}}
 	isBool := map[string]bool{}
-	isVal := map[string]bool{"dir": true}
+	isVal := map[string]bool{"dir": true, "config-dir": true}
 	for _, b := range boolFlags {
 		isBool[b] = true
 	}
@@ -179,6 +195,9 @@ func parseArgs(args []string, boolFlags, valueFlags []string) (*opts, error) {
 		default:
 			return nil, fmt.Errorf("알 수 없는 옵션: --%s (agora help 참고)", name)
 		}
+	}
+	if v := o.str("config-dir"); v != "" {
+		configDirFlag = v
 	}
 	if o.help {
 		fmt.Fprint(stdout, usage)

@@ -1,0 +1,73 @@
+/* 체크박스·라디오가 함께 쓰는 공통 스타일. 입력은 네이티브 요소를 투명하게 덮고 상자만 그린다. */
+.sds-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sds-size-space-300);
+  min-width: 120px;
+}
+
+.sds-choice__control {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  /* 16px 글자의 줄 높이(1.4)에서 상자가 세로 가운데에 오도록 맞춘다. */
+  margin-top: calc((var(--sds-typography-body-size-medium) * var(--sds-typography-body-line-height) - 16px) / 2);
+}
+
+.sds-choice__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.sds-choice__box {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: var(--sds-size-stroke-border) solid var(--sds-color-border-brand-tertiary);
+  background: var(--sds-color-background-default-default);
+  pointer-events: none;
+}
+
+.sds-choice__input:focus-visible + .sds-choice__box {
+  outline: 2px solid var(--sds-color-border-brand-default);
+  outline-offset: 2px;
+}
+
+.sds-choice__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.sds-choice__label {
+  font-size: var(--sds-typography-body-size-medium);
+  font-weight: var(--sds-typography-body-font-weight-regular);
+  line-height: var(--sds-typography-body-line-height);
+  color: var(--sds-color-text-default-default);
+  cursor: pointer;
+}
+
+.sds-choice__description {
+  font-size: var(--sds-typography-body-size-small);
+  line-height: var(--sds-typography-body-line-height);
+  color: var(--sds-color-text-default-secondary);
+}
+
+.sds-choice--disabled .sds-choice__input,
+.sds-choice--disabled .sds-choice__label {
+  cursor: not-allowed;
+}
+
+.sds-choice--disabled .sds-choice__control,
+.sds-choice--disabled .sds-choice__text {
+  opacity: 0.5;
+}

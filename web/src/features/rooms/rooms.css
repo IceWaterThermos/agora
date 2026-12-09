@@ -1,0 +1,97 @@
+/* 방 목록 열(Figma Room List 7:268, Room Item 6:64) */
+.room-list {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--sds-size-space-100);
+  width: var(--agora-room-list-width);
+  min-height: 0;
+  padding: var(--sds-size-space-400) var(--sds-size-space-300);
+  overflow-y: auto;
+  border-right: var(--sds-size-stroke-border) solid var(--sds-color-border-default-default);
+}
+
+.room-list__label {
+  font-weight: var(--sds-typography-body-font-weight-strong);
+  color: var(--sds-color-text-neutral-tertiary);
+}
+
+.room-list__items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sds-size-space-100);
+}
+
+.room-list__hint {
+  padding: 0 var(--sds-size-space-300);
+  color: var(--sds-color-text-neutral-tertiary);
+}
+
+.room-list__error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sds-size-space-200);
+  padding: 0 var(--sds-size-space-300);
+  color: var(--sds-color-text-danger-default);
+  overflow-wrap: anywhere;
+}
+
+.room-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sds-size-space-050);
+  width: 100%;
+  padding: var(--sds-size-space-200) var(--sds-size-space-300);
+  border: 0;
+  border-radius: var(--sds-size-radius-200);
+  background: transparent;
+  text-align: left;
+  font-size: var(--sds-typography-body-size-small);
+  line-height: var(--sds-typography-body-line-height);
+  color: var(--sds-color-text-default-default);
+  cursor: pointer;
+}
+
+.room-item:hover:not(.room-item--selected) {
+  background: var(--sds-color-background-default-secondary);
+}
+
+.room-item--selected {
+  background: var(--sds-color-background-brand-secondary);
+}
+
+.room-item__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sds-size-space-100);
+  min-width: 0;
+}
+
+.room-item__name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--sds-typography-body-font-weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.room-item__time {
+  flex: none;
+  margin-left: auto;
+  color: var(--sds-color-text-neutral-tertiary);
+  white-space: nowrap;
+}
+
+.room-item__topic {
+  display: block;
+  overflow: hidden;
+  color: var(--sds-color-text-neutral-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.room-item__stats {
+  white-space: nowrap;
+}

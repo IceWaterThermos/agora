@@ -1,0 +1,96 @@
+.sds-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: var(--sds-size-space-200);
+  max-width: 100%;
+  padding: var(--sds-size-space-050) var(--sds-size-space-200);
+  border-radius: var(--sds-size-radius-200);
+  font-family: var(--sds-typography-body-font-family);
+  font-size: var(--sds-typography-body-size-medium);
+  font-weight: var(--sds-typography-body-font-weight-regular);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.sds-tag svg {
+  flex: none;
+}
+
+.sds-tag__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sds-tag__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sds-size-radius-full);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.sds-tag__remove:hover {
+  background: var(--sds-color-black-200);
+}
+
+/* 연한 배경(secondary) */
+.sds-tag--neutral-secondary {
+  background: var(--sds-color-background-default-secondary);
+  color: var(--sds-color-text-default-default);
+}
+
+.sds-tag--brand-secondary {
+  background: var(--sds-color-background-brand-tertiary);
+  color: var(--sds-color-text-brand-on-brand-tertiary);
+}
+
+.sds-tag--positive-secondary {
+  background: var(--sds-color-background-positive-secondary);
+  color: var(--sds-color-text-positive-on-positive-secondary);
+}
+
+.sds-tag--warning-secondary {
+  background: var(--sds-color-background-warning-secondary);
+  color: var(--sds-color-text-warning-on-warning-secondary);
+}
+
+.sds-tag--danger-secondary {
+  background: var(--sds-color-background-danger-secondary);
+  color: var(--sds-color-text-danger-on-danger-secondary);
+}
+
+/* 진한 배경(primary) */
+.sds-tag--neutral-primary {
+  background: var(--sds-color-background-neutral-default);
+  color: var(--sds-color-text-neutral-on-neutral);
+}
+
+.sds-tag--brand-primary {
+  background: var(--sds-color-background-brand-default);
+  color: var(--sds-color-text-brand-on-brand);
+}
+
+.sds-tag--positive-primary {
+  background: var(--sds-color-background-positive-default);
+  color: var(--sds-color-text-positive-on-positive);
+}
+
+.sds-tag--warning-primary {
+  background: var(--sds-color-background-warning-default);
+  color: var(--sds-color-text-warning-on-warning);
+}
+
+.sds-tag--danger-primary {
+  background: var(--sds-color-background-danger-default);
+  color: var(--sds-color-text-danger-on-danger);
+}

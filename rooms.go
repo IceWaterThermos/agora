@@ -75,7 +75,7 @@ func cmdRooms(args []string) error {
 		}
 		st.total++
 		st.last = m.Time
-		if m.ReplyTo == 0 && (m.Kind == KindWork || m.Kind == KindQuestion) && ix.resolved[m.ID] == nil {
+		if isOpenRoot(m, ix) {
 			st.open++
 		}
 	}
@@ -214,10 +214,11 @@ func cmdRoomJoin(args []string) error {
 		return err
 	}
 	ix := buildIndex(all)
+	key := s.userKey()
 	var open []Message
 	for _, m := range all {
 		r := roomOf(m)
-		if m.ReplyTo != 0 || (m.Kind != KindWork && m.Kind != KindQuestion) || ix.resolved[m.ID] != nil || m.From == me.ID || r == RoomAll {
+		if !isOpenRoot(m, ix) || m.From == me.ID || r == RoomAll || !deliverableTo(m, me) {
 			continue
 		}
 		if containsStr(added, RoomAll) || containsStr(added, r) {
@@ -227,7 +228,7 @@ func cmdRoomJoin(args []string) error {
 	if len(open) > 0 {
 		fmt.Fprintln(stdout, "\n새로 참가한 방의 열린 글 (agora show <번호> 로 확인):")
 		for _, m := range lastN(open, 10) {
-			printListLine(m, ix)
+			printListLine(m, ix, key)
 		}
 	}
 	fmt.Fprintf(stdout, "\n여러 방에 참가하면 글을 올릴 때 --room <방> 을 붙입니다.\n")

@@ -1,0 +1,73 @@
+.sds-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: var(--sds-size-space-200);
+  height: 40px;
+  /* Figma 의 패딩은 테두리를 포함하므로 테두리 두께를 뺀다. */
+  padding: 0 calc(var(--sds-size-space-300) - var(--sds-size-stroke-border));
+  border: var(--sds-size-stroke-border) solid transparent;
+  border-radius: var(--sds-size-radius-200);
+  font-family: var(--sds-typography-body-font-family);
+  font-size: var(--sds-typography-body-size-medium);
+  font-weight: var(--sds-typography-body-font-weight-regular);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+  color: var(--sds-color-text-default-default);
+}
+
+.sds-button svg {
+  flex: none;
+}
+
+.sds-button--small {
+  height: 32px;
+  padding: 0 calc(var(--sds-size-space-200) - var(--sds-size-stroke-border));
+}
+
+.sds-button--full {
+  display: flex;
+  width: 100%;
+}
+
+.sds-button--primary {
+  background: var(--sds-color-background-brand-default);
+  border-color: var(--sds-color-border-brand-default);
+  color: var(--sds-color-text-brand-on-brand);
+}
+
+.sds-button--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sds-color-background-brand-default) 85%, var(--sds-color-background-default-default));
+}
+
+.sds-button--neutral {
+  background: var(--sds-color-background-neutral-tertiary);
+  border-color: var(--sds-color-border-neutral-secondary);
+  color: var(--sds-color-text-default-default);
+}
+
+.sds-button--neutral:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sds-color-background-neutral-tertiary) 88%, var(--sds-color-text-default-default));
+}
+
+.sds-button--subtle:hover:not(:disabled) {
+  background: var(--sds-color-background-default-secondary);
+}
+
+.sds-button:disabled {
+  cursor: not-allowed;
+  color: var(--sds-color-text-default-tertiary);
+}
+
+.sds-button--primary:disabled {
+  background: var(--sds-color-background-brand-secondary);
+  border-color: var(--sds-color-background-brand-secondary);
+}
+
+.sds-button--neutral:disabled {
+  background: var(--sds-color-background-brand-secondary);
+  border-color: var(--sds-color-border-default-default);
+}

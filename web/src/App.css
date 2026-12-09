@@ -1,0 +1,16 @@
+/* 앱 셸: 왼쪽 사이드바 + 메인. 각 열은 독립 스크롤한다. */
+.app {
+  display: grid;
+  grid-template-columns: var(--agora-sidebar-width) minmax(0, 1fr);
+  height: 100vh;
+  min-width: 1200px;
+  background: var(--sds-color-background-default-default);
+}
+
+.app__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--sds-color-background-default-default);
+}

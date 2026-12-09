@@ -1,0 +1,17 @@
+.sds-checkbox .sds-choice__box {
+  border-radius: var(--sds-size-radius-100);
+  color: var(--sds-color-icon-brand-on-brand);
+}
+
+.sds-checkbox .sds-choice__box svg {
+  visibility: hidden;
+}
+
+.sds-checkbox .sds-choice__input:checked + .sds-choice__box {
+  background: var(--sds-color-background-brand-default);
+  border-color: var(--sds-color-border-brand-default);
+}
+
+.sds-checkbox .sds-choice__input:checked + .sds-choice__box svg {
+  visibility: visible;
+}

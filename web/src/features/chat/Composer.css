@@ -1,0 +1,100 @@
+/* Figma Input Area(7:455): 위 테두리, 안쪽 여백 12/16, 항목 간격 8 */
+.composer {
+  flex: none;
+  background: var(--sds-color-background-default-default);
+  border-top: var(--sds-size-stroke-border) solid var(--sds-color-border-default-default);
+}
+
+.composer-warn {
+  display: flex;
+  align-items: center;
+  gap: var(--sds-size-space-200);
+  padding: var(--sds-size-space-200) var(--sds-size-space-400);
+  border-bottom: var(--sds-size-stroke-border) solid var(--sds-color-border-default-default);
+  background: var(--sds-color-background-warning-tertiary);
+  color: var(--sds-color-text-warning-on-warning-secondary);
+}
+
+.composer-warn__icon {
+  flex: none;
+}
+
+.composer-warn__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--sds-typography-body-size-small);
+  line-height: var(--sds-typography-body-line-height);
+}
+
+.composer__body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sds-size-space-200);
+  padding: var(--sds-size-space-300) var(--sds-size-space-400);
+}
+
+.composer__reply {
+  display: flex;
+}
+
+.composer__row {
+  display: flex;
+  align-items: stretch;
+  gap: var(--sds-size-space-200);
+  min-width: 0;
+}
+
+.composer__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 오른쪽 열(받는 사람 40 + 간격 8 + 보내기 40)과 높이를 맞춘다. */
+.composer__text .sds-field__control--textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 88px;
+  resize: none;
+}
+
+.composer__side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--sds-size-space-200);
+  width: 200px;
+}
+
+.composer__error {
+  font-size: var(--sds-typography-body-size-small);
+  line-height: var(--sds-typography-body-line-height);
+  color: var(--sds-color-text-danger-default);
+}
+
+.composer__note {
+  font-size: var(--sds-typography-body-size-small);
+  line-height: var(--sds-typography-body-line-height);
+  color: var(--sds-color-text-neutral-tertiary);
+}
+
+/*
+ * 대화 열 폭은 뷰포트 - 880(사이드바 280 + 방 목록 300 + 참가자 패널 300)이다.
+ * 1360px 미만이면 입력 칸이 480px 아래로 줄어 오른쪽 열과 겹치므로, 오른쪽 열을 입력 칸 아래로 내린다.
+ */
+@media (max-width: 1359px) {
+  .composer__row {
+    flex-direction: column;
+  }
+
+  .composer__side {
+    flex-direction: row;
+    width: auto;
+  }
+
+  .composer__side > * {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}

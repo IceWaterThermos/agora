@@ -182,6 +182,45 @@ func TestUpsertBlockKeepsContentAndIsIdempotent(t *testing.T) {
 	if strings.Contains(strings.ReplaceAll(s, "\r\n", ""), "\n") {
 		t.Errorf("줄바꿈이 섞임: %q", s)
 	}
+	// 블록이 짧아지면 파일 끝에 이전 내용이 남지 않아야 한다.
+	if st, err := upsertBlock(p, block); err != nil || st != "갱신" {
+		t.Fatalf("줄이는 갱신: %s %v", st, err)
+	}
+	if data, _ := os.ReadFile(p); string(data) != orig+"\r\n"+strings.ReplaceAll(block, "\n", "\r\n")+"\r\n" {
+		t.Errorf("줄이는 갱신 결과가 다름: %q", data)
+	}
+	// 블록이 이미 최신이면 쓰기용으로 열지 않으므로 읽기 전용 파일도 "변경 없음"이어야 한다.
+	if err := os.Chmod(p, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(p, 0o644) })
+	if st, err := upsertBlock(p, block); err != nil || st != "변경 없음" {
+		t.Fatalf("읽기 전용 파일의 최신 블록: %s %v", st, err)
+	}
+}
+
+// 지침 파일 하나를 갱신하지 못해도 나머지 파일은 처리하고, 실패한 파일을 오류로 알려야 한다.
+func TestInitAgentFilesContinuesAfterFailure(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "AGENTS.md"), 0o755); err != nil { // 파일 자리에 디렉터리를 두어 실패를 만든다
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	stdout = &out
+	defer func() { stdout = os.Stdout }()
+	err := cmdInit([]string{"--dir", dir, "--agent-files"})
+	if err == nil || !strings.Contains(err.Error(), "AGENTS.md 갱신 실패") {
+		t.Fatalf("AGENTS.md 실패가 오류로 나와야 함: %v", err)
+	}
+	for _, name := range []string{"CLAUDE.md", "GEMINI.md"} {
+		data, rerr := os.ReadFile(filepath.Join(dir, name))
+		if rerr != nil || !strings.Contains(string(data), markerStart) {
+			t.Errorf("%s 는 처리되어야 함: %v", name, rerr)
+		}
+	}
+	if !strings.Contains(out.String(), "AGENTS.md: 실패") {
+		t.Errorf("실패한 파일이 출력에 표시되어야 함: %s", out.String())
+	}
 }
 
 func TestParseRoomName(t *testing.T) {
