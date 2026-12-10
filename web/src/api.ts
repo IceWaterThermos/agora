@@ -99,6 +99,7 @@ export type MessageKind =
   | 'lesson'
   | 'resolve'
   | 'directive'
+  | 'ack'
 
 export type MessageView = {
   id: number

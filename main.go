@@ -47,6 +47,8 @@ const usage = `agora — 같은 작업 디렉터리의 AI 세션끼리 작업을
   agora reply <글번호> --as <ID> [--kind feedback|answer|reply] (--body ... | --body-file ...)
              [--lesson "앞으로 지킬 점"]... [--lesson-to <대상>] [--to <대상>] [--files a,b]
       답글·교훈은 원글의 방에 남는다.
+  agora ack <글번호> [<글번호>...] --as <ID> --body "확인: 무엇을 할지 한 줄"
+      받은 글에 확인 응답을 남긴다. 받는 쪽을 깨우지 않으며, 같은 글에 두 번 남기지 않는다.
   agora resolve <글번호> --as <ID> [--body "처리 요약"]
   agora lesson --as <ID> --body "앞으로 지킬 점" [--room <방>|all] [--to <대상>] [--ref <글번호>]
 
@@ -71,6 +73,14 @@ const usage = `agora — 같은 작업 디렉터리의 AI 세션끼리 작업을
 `
 
 func main() {
+	// 더블클릭으로 실행되면 명령 대신 같은 폴더의 데스크톱 앱을 띄운다.
+	if len(os.Args) == 1 && launchedFromExplorer() {
+		exe, err := executablePath()
+		if err != nil {
+			exe = os.Args[0]
+		}
+		os.Exit(handleDoubleClick(exe, startDetached, os.Stdin))
+	}
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(stderr, "오류:", err)
 		os.Exit(1)
@@ -106,6 +116,8 @@ func run(args []string) error {
 		return cmdPost(rest)
 	case "reply":
 		return cmdReply(rest)
+	case "ack":
+		return cmdAck(rest)
 	case "resolve":
 		return cmdResolve(rest)
 	case "lesson":

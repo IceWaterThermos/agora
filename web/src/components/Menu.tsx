@@ -25,6 +25,8 @@ export type MenuProps = {
   triggerLabel: string
   /** 트리거 안에 보이는 내용 */
   trigger: ReactNode
+  /** select 모양 트리거의 툴팁. 칸이 좁아 값이 잘릴 때 전체 값을 보여 준다. */
+  triggerTitle?: string
   /** icon: 정사각 subtle 아이콘 버튼, select: 선택 필드 모양(폭 100%), button: 작은 Neutral 버튼 */
   appearance?: 'icon' | 'select' | 'button'
   align?: 'start' | 'end'
@@ -42,6 +44,7 @@ export function Menu({
   items,
   triggerLabel,
   trigger,
+  triggerTitle,
   appearance = 'icon',
   align = 'end',
   placement = 'bottom',
@@ -188,6 +191,7 @@ export function Menu({
         type="button"
         className="sds-menu__select"
         aria-label={triggerLabel}
+        title={triggerTitle}
         {...triggerAria}
       >
         <span className="sds-menu__select-text">{trigger}</span>

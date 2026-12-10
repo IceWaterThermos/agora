@@ -19,7 +19,7 @@ use crate::core::registry::RegistryEntry;
 use crate::core::sign::verify_message;
 use crate::core::store::{
     build_index, family, is_member_id, is_open_root, room_of, BoardIndex, Member, Message, Store,
-    BOARD_DIR_NAME, KIND_RESOLVE, ROOM_ALL, USER_ID,
+    BOARD_DIR_NAME, KIND_ACK, KIND_RESOLVE, ROOM_ALL, USER_ID,
 };
 
 /// 마지막 활동이 이 안이면 접속 중으로 본다.
@@ -289,14 +289,18 @@ pub fn member_views(s: &Store, sel: &str) -> io::Result<Vec<MemberView>> {
 pub struct ViewCtx {
     key: String,
     ix: BoardIndex,
-    /// 스레드 번호 → 해결 처리 글을 뺀 글 수.
+    /// 스레드 번호 → 해결 처리 글과 확인 응답을 뺀 글 수.
     threads: HashMap<i64, i64>,
 }
 
 impl ViewCtx {
     pub fn new(all: &[Message], key: &str) -> ViewCtx {
         let mut threads: HashMap<i64, i64> = HashMap::new();
-        for m in all.iter().filter(|m| m.kind != KIND_RESOLVE) {
+        // 해결 처리 글과 확인 응답은 답글 수에 넣지 않는다(확인 응답은 화면이 원글 아래에 따로 보여 준다).
+        for m in all
+            .iter()
+            .filter(|m| m.kind != KIND_RESOLVE && m.kind != KIND_ACK)
+        {
             *threads.entry(m.thread).or_insert(0) += 1;
         }
         ViewCtx {
@@ -307,7 +311,7 @@ impl ViewCtx {
     }
 
     /// 글 하나의 화면용 뷰. verified 는 사용자 글의 서명이 게시판 공개키로 검증될 때만 참이고,
-    /// replies 는 스레드 시작 글(해결 글 제외)에만 값이 있으며 자기 자신과 해결 글은 세지 않는다.
+    /// replies 는 스레드 시작 글(해결 글 제외)에만 값이 있으며 자기 자신, 해결 글, 확인 응답은 세지 않는다.
     pub fn view(&self, m: &Message) -> MessageView {
         let replies = if m.reply_to == 0 && m.kind != KIND_RESOLVE {
             let n = self.threads.get(&m.thread).copied().unwrap_or(0) - 1;
@@ -536,17 +540,19 @@ mod tests {
         let mut resolve = msg(3, 1, 1, KIND_RESOLVE, USER_ID, "seo");
         sign_message(&mut resolve, &key);
         let unsigned = msg(4, 4, 0, KIND_DIRECTIVE, USER_ID, "");
+        let ack = msg(5, 1, 1, KIND_ACK, a, "seo");
         let all = vec![
             root.clone(),
             answer.clone(),
             resolve.clone(),
             unsigned.clone(),
+            ack.clone(),
         ];
 
         let vc = ViewCtx::new(&all, &pubkey);
         let v1 = vc.view(&root);
         assert!(v1.verified && v1.resolved);
-        assert_eq!(v1.replies, 1, "해결 글과 자기 자신은 세지 않음");
+        assert_eq!(v1.replies, 1, "해결 글, 확인 응답, 자기 자신은 세지 않음");
         assert_eq!(v1.to, [a]);
         assert!(v1.files.is_empty());
 
@@ -559,6 +565,9 @@ mod tests {
         assert!(v3.verified);
         assert_eq!(v3.replies, 0);
         assert_eq!(v3.reply_to, 1);
+
+        let v5 = vc.view(&ack);
+        assert_eq!((v5.kind.as_str(), v5.reply_to, v5.replies), ("ack", 1, 0));
 
         let v4 = vc.view(&unsigned);
         assert!(!v4.verified, "서명이 없으면 검증 실패");

@@ -691,8 +691,10 @@ func cmdJoin(args []string) error {
 	return nil
 }
 
-// impactHint 는 새 글을 보여 준 뒤 덧붙이는 안내다. 작업 중에 받은 글을 미뤄 두지 않고 영향부터 판단하게 한다.
-const impactHint = "하던 작업이 있으면 그 작업에 영향이 있는지 먼저 판단하세요. 사용자 지시는 우선 처리하고, 계획을 바꿨거나 다른 참가자의 작업과 겹치면 답글로 알리세요(PROTOCOL 4.3절)."
+// impactHint 는 새 글을 보여 준 뒤 덧붙이는 안내다. 작업 중에 받은 글을 미뤄 두지 않고 영향부터 판단하게 하고,
+// 받은 글마다 확인 응답을 남기게 한다.
+const impactHint = "하던 작업이 있으면 그 작업에 영향이 있는지 먼저 판단하고, 받은 글마다 agora ack 명령으로 무엇을 할지 한 줄로 알리세요. " +
+	"사용자 지시는 우선 처리하고, 계획을 바꿨거나 다른 참가자의 작업과 겹치면 답글로 알리세요(PROTOCOL 4.3절)."
 
 // backgroundTouchEvery 는 백그라운드 감시가 마지막 활동 시각을 갱신하는 간격이다.
 // 앱은 마지막 활동이 10분 안이면 접속 중으로 보므로 그보다 충분히 짧게 둔다. 테스트에서 줄일 수 있게 변수로 둔다.
@@ -956,6 +958,87 @@ func cmdResolve(args []string) error {
 		fmt.Fprintf(stdout, "교훈 #%d 을 폐기했습니다 (#%d)\n", id, m.ID)
 	} else {
 		fmt.Fprintf(stdout, "해결 처리: #%d 「%s」 (#%d)\n", id, summaryOf(*target), m.ID)
+	}
+	return touch(s, me)
+}
+
+// cmdAck 는 받은 글에 확인 응답을 남긴다. 본문에는 무엇을 할지 한 줄로 적는다(예: "확인: 바로 시작합니다").
+// 확인 응답은 받는 쪽을 깨우지 않으며(isForMe), 같은 글에 두 번 남기지 않는다.
+func cmdAck(args []string) error {
+	o, err := parseArgs(args, nil, []string{"as", "body", "body-file"})
+	if err != nil {
+		return helpOK(err)
+	}
+	const usage = "사용법: agora ack <글번호> [<글번호> ...] --as <내ID> --body \"확인: 무엇을 할지 한 줄\""
+	if len(o.pos) == 0 {
+		return errors.New(usage)
+	}
+	var ids []int
+	for _, p := range o.pos {
+		id, err := parseMsgID(p)
+		if err != nil {
+			return err
+		}
+		ids = append(ids, id)
+	}
+	s, err := openStore(o)
+	if err != nil {
+		return err
+	}
+	me, err := requireMember(s, o)
+	if err != nil {
+		return err
+	}
+	body, err := readBody(o, false)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(body) == "" {
+		return errors.New("--body에 무엇을 할지 한 줄로 적으세요 (예: --body \"확인: 바로 시작합니다\")\n" + usage)
+	}
+	// 대상을 모두 확인한 뒤에 쓴다. 일부만 남기고 실패하면 어디까지 남겼는지 알기 어렵다.
+	all, _, err := s.scan(0)
+	if err != nil {
+		return err
+	}
+	acked := map[int]int{} // 내가 이미 확인 응답한 글 → 확인 응답 글 번호
+	for _, m := range all {
+		if m.Kind == KindAck && m.From == me.ID {
+			acked[m.ReplyTo] = m.ID
+		}
+	}
+	var targets []*Message
+	seen := map[int]bool{}
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		t, err := loadExisting(s, id)
+		if err != nil {
+			return err
+		}
+		switch {
+		case t.From == me.ID:
+			return fmt.Errorf("내가 쓴 글(#%d)에는 확인 응답을 남기지 않습니다. 확인 응답은 받은 글에만 남깁니다", id)
+		case t.Kind == KindAck || t.Kind == KindResolve:
+			return fmt.Errorf("확인 응답·해결 처리 글(#%d, %s)에는 확인 응답을 남기지 않습니다", id, t.Kind)
+		case !reaches(*t, me):
+			// 다른 참가자에게 온 글(받는 사람을 고른 사용자 지시 등)에 남기면, 받지 않은 지시를 받았다고 표시하게 된다.
+			return fmt.Errorf("나에게 온 글이 아닙니다(#%d). 확인 응답은 받은 글에만 남깁니다", id)
+		}
+		if prev, ok := acked[id]; ok {
+			fmt.Fprintf(stdout, "이미 확인 응답을 남긴 글입니다: #%d (#%d). 할 말이 더 있으면 답글을 쓰세요: agora reply %d --as %s --body \"...\"\n", id, prev, id, me.ID)
+			continue
+		}
+		targets = append(targets, t)
+	}
+	for _, t := range targets {
+		m := &Message{Room: roomOf(*t), From: me.ID, To: []string{t.From}, Kind: KindAck, ReplyTo: t.ID, Thread: t.Thread, Body: body}
+		if err := s.addMessage(m); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "확인 응답: #%d → #%d 「%s」 (%s)\n", m.ID, t.ID, summaryOf(*t), t.From)
 	}
 	return touch(s, me)
 }

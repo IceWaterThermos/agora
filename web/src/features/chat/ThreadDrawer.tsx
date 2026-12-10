@@ -5,7 +5,7 @@ import { api, errorMessage, type BoardSummary, type MemberView, type MessageView
 import { MessageItem } from './MessageItem'
 import { directBlockedMessage } from './directGuard'
 import { isSendShortcut } from './Composer'
-import { isThreadResolved, sortById, summaryOf } from './messageState'
+import { groupAcks, isThreadResolved, sortById, summaryOf } from './messageState'
 import './ThreadDrawer.css'
 
 export type ThreadDrawerProps = {
@@ -75,7 +75,8 @@ export function ThreadDrawer({ board, thread, messages, members, showRoom, onClo
 
   const root = byId.get(thread)
   const resolved = isThreadResolved(root, items)
-  const replyCount = items.filter((m) => m.id !== thread && m.kind !== 'resolve').length
+  const replyCount = items.filter((m) => m.id !== thread && m.kind !== 'resolve' && m.kind !== 'ack').length
+  const grouped = useMemo(() => groupAcks(items), [items])
   const lastId = items.length > 0 ? items[items.length - 1].id : 0
   const busy = sending || resolving
   const blockedMessage = directBlockedMessage(board)
@@ -182,10 +183,11 @@ export function ThreadDrawer({ board, thread, messages, members, showRoom, onClo
   } else if (items.length === 0) {
     body = <p className="thread-state">이 스레드의 글을 찾지 못했습니다.</p>
   } else {
-    body = items.map((m) => (
+    body = grouped.items.map((m) => (
       <MessageItem
         key={m.id}
         message={m}
+        acks={grouped.acks.get(m.id)}
         find={find}
         members={members}
         showRoom={showRoom}

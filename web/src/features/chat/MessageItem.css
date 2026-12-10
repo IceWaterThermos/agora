@@ -45,11 +45,16 @@
   margin-top: 2px;
 }
 
-/* 머리줄: 보낸 사람·받는 사람만 줄어들고 태그·시간·번호는 줄이지 않는다. */
+/*
+ * 머리줄: 한 줄에 다 들어가지 않으면 들어가지 않는 항목부터 다음 줄로 넘긴다.
+ * 보낸 사람·받는 사람은 세션 ID까지 보여야 하므로 줄이지 않고 넘기며,
+ * 한 항목이 줄 폭보다 길 때만 말줄임표로 자른다. 태그·시간·번호는 줄이지 않는다.
+ */
 .msg-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--sds-size-space-200);
+  gap: var(--sds-size-space-100) var(--sds-size-space-200);
   min-width: 0;
   font-size: var(--sds-typography-body-size-small);
   line-height: var(--sds-typography-body-line-height);
@@ -59,8 +64,40 @@
   flex: none;
 }
 
-.msg-head > .msg-spacer {
-  flex: 1 1 0;
+/* 아바타와 보낸 사람은 함께 다닌다(ID가 아주 길어도 아바타만 한 줄에 남지 않게). */
+.msg-head > .msg-who {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--sds-size-space-200);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.msg-who > .sds-avatar {
+  flex: none;
+}
+
+/*
+ * 시간·번호(말풍선은 서명 표시까지)를 한 묶음으로 머리줄 오른쪽 끝에 둔다.
+ * 머리줄이 넘치면 묶음째 다음 줄 오른쪽으로 간다. 묶음 안에서는 서명 실패 문구만 줄어든다.
+ */
+.msg-head > .msg-meta,
+.msg-bubble__head > .msg-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sds-size-space-200);
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+.msg-bubble__head > .msg-meta {
+  gap: var(--sds-size-space-150);
+}
+
+.msg-meta > * {
+  flex: none;
 }
 
 .msg-from {
@@ -73,10 +110,11 @@
   color: var(--sds-color-text-default-default);
 }
 
+/* 받는 사람은 세션 ID까지 보여야 하므로 자르지 않고, 여럿이면 받는 사람 사이(", " 뒤)에서 줄을 바꾼다. */
 .msg-to {
   display: inline-flex;
   flex: 0 1 auto;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--sds-size-space-100);
   min-width: 0;
   color: var(--sds-color-text-neutral-tertiary);
@@ -84,13 +122,26 @@
 
 .msg-to__icon {
   flex: none;
+  /* 글자 한 줄 높이에 맞춘다(받는 사람이 두 줄이 되어도 첫 줄 옆에 둔다) */
+  margin-top: 2px;
 }
 
 .msg-to__text {
   min-width: 0;
+}
+
+/* 받는 사람 한 명(이름과 뒤따르는 쉼표). 안에서는 줄을 바꾸지 않고, 이름이 줄보다 길 때만 이름을 자른다(전체 목록은 title). */
+.msg-recipient {
+  display: inline-flex;
+  max-width: 100%;
+  white-space: nowrap;
+  vertical-align: top;
+}
+
+.msg-recipient__name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .msg-room {
@@ -209,8 +260,9 @@
 
 .msg-bubble__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--sds-size-space-150);
+  gap: var(--sds-size-space-100) var(--sds-size-space-150);
   min-width: 0;
 }
 
@@ -218,8 +270,16 @@
   flex: none;
 }
 
-.msg-bubble__head > .msg-spacer {
-  flex: 1 1 0;
+.msg-meta > .msg-bubble__sig-group {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--sds-size-space-100);
+  min-width: 0;
+}
+
+.msg-bubble__sig-group > .msg-bubble__icon {
+  flex: none;
 }
 
 .msg-bubble__head .msg-time,
@@ -237,7 +297,11 @@
   white-space: nowrap;
 }
 
-.msg-bubble__to,
+.msg-bubble__to {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .msg-bubble__sig--fail {
   flex: 0 1 auto;
   min-width: 0;
@@ -273,6 +337,71 @@
 .msg-bubble__foot .msg-replies {
   color: inherit;
   opacity: 0.8;
+}
+
+/* ── 확인 응답: 글 아래에 붙는 "누가 받았고 무엇을 할지" 줄 ── */
+.msg-with-acks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sds-size-space-100);
+  min-width: 0;
+}
+
+.msg-acks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sds-size-space-050);
+  min-width: 0;
+  margin: 0;
+  padding: 0 var(--sds-size-space-300);
+  list-style: none;
+  font-size: var(--sds-typography-body-size-small);
+  line-height: var(--sds-typography-body-line-height);
+  color: var(--sds-color-text-default-secondary);
+}
+
+/* 줄은 목록 폭을 다 쓰고(이름의 최대 폭이 목록 폭 기준이 되도록), 정렬은 줄 안에서 한다. */
+.msg-ack {
+  display: flex;
+  align-items: center;
+  gap: var(--sds-size-space-150);
+  min-width: 0;
+}
+
+.msg-with-acks--end .msg-ack {
+  justify-content: flex-end;
+}
+
+.msg-with-acks--center .msg-ack {
+  justify-content: center;
+}
+
+.msg-ack__icon {
+  flex: none;
+  color: var(--sds-color-text-positive-tertiary);
+}
+
+/* 본문이 길어도 누가 남겼는지(세션 ID까지) 보이도록 이름은 줄이지 않는다. 아주 긴 ID만 목록 폭의 70%에서 자른다. */
+.msg-ack__from {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sds-color-text-neutral-tertiary);
+}
+
+.msg-ack__body {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.msg-ack__time {
+  flex: none;
+  color: var(--sds-color-text-neutral-tertiary);
 }
 
 /* ── 해결 줄 ── */

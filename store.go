@@ -56,6 +56,7 @@ const (
 	KindReply    = "reply"    // 일반 답글
 	KindLesson   = "lesson"   // 앞으로 신경 쓸 점(누적)
 	KindResolve  = "resolve"  // 글 해결 처리·교훈 폐기
+	KindAck      = "ack"      // 받은 글에 대한 확인 응답(무엇을 할지 한 줄). 받는 쪽을 깨우지 않는다.
 
 	KindDirective = "directive" // 사용자 지시(앱에서만 만든다)
 )
@@ -612,9 +613,10 @@ func reaches(msg Message, me *Member) bool {
 	return false
 }
 
-// isForMe 는 글이 나를 깨워야 하는지 판단한다. 내가 쓴 글과 해결 처리 글은 깨우지 않는다.
+// isForMe 는 글이 나를 깨워야 하는지 판단한다. 내가 쓴 글, 해결 처리 글, 확인 응답은 깨우지 않는다.
+// 확인 응답은 받은 쪽이 다시 응답하지 않아도 되는 기록이므로, 깨우면 응답이 끝없이 오간다.
 func isForMe(msg Message, me *Member) bool {
-	if msg.From == me.ID || msg.Kind == KindResolve {
+	if msg.From == me.ID || msg.Kind == KindResolve || msg.Kind == KindAck {
 		return false
 	}
 	return reaches(msg, me)

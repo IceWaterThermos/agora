@@ -65,6 +65,11 @@ export function Composer({ board, room, members, replyTo, onCancelReply, onSent,
   else if (selected.length === 0) targetLabel = `받는 사람: ${allLabel}`
   else if (selected.length === 1) targetLabel = `받는 사람: ${displayName(selected[0])}`
   else targetLabel = `받는 사람: ${selected.length}명`
+  // 칸이 좁아 세션 ID가 잘리므로, 툴팁으로 받는 사람 전체 ID를 보여 준다.
+  let targetTitle: string
+  if (replyTo) targetTitle = `받는 사람: ${displayName(replyTo.from)}`
+  else if (selected.length === 0) targetTitle = `받는 사람: ${allLabel}`
+  else targetTitle = `받는 사람: ${selected.map(displayName).join(', ')}`
 
   function toggle(id: string) {
     setTargets((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
@@ -135,6 +140,7 @@ export function Composer({ board, room, members, replyTo, onCancelReply, onSent,
               align="start"
               triggerLabel="받는 사람 선택"
               trigger={targetLabel}
+              triggerTitle={targetTitle}
               disabled={sending || replyTo !== null}
               items={[
                 {

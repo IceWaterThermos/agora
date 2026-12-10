@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { MemberView, MessageView } from '../../api'
 import { MessageItem } from './MessageItem'
+import { groupAcks } from './messageState'
 
 export type TimelineProps = {
   messages: MessageView[]
@@ -19,6 +20,8 @@ export function Timeline({ messages, members, showRoom, onOpenThread, onReply, s
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages])
   const find = useMemo(() => (id: number) => byId.get(id), [byId])
   const lastId = messages.length > 0 ? messages[messages.length - 1].id : 0
+  // 확인 응답은 원글 아래에 붙여 보여 준다. 새 확인 응답이 와도 lastId가 바뀌어 맨 아래로 스크롤한다.
+  const grouped = useMemo(() => groupAcks(messages), [messages])
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -31,10 +34,11 @@ export function Timeline({ messages, members, showRoom, onOpenThread, onReply, s
         (messages.length === 0 ? (
           <p className="chat-empty">아직 글이 없습니다. 아래에서 이 방의 AI 세션들에게 지시를 보낼 수 있습니다.</p>
         ) : (
-          messages.map((m) => (
+          grouped.items.map((m) => (
             <MessageItem
               key={m.id}
               message={m}
+              acks={grouped.acks.get(m.id)}
               find={find}
               members={members}
               showRoom={showRoom}

@@ -17,7 +17,7 @@ function insertSorted(list: MessageView[], m: MessageView): MessageView[] {
  * 새 글을 목록에 반영한다. 같은 번호가 이미 있으면 목록을 그대로 돌려준다(중복 제거).
  * 해결 글이면 replyTo 가 가리키는 글을 해결됨으로 표시한다(앱 백엔드 buildIndex 와 같은 기준).
  * 교훈 폐기 resolve 는 thread 가 시작 글이어도 replyTo 가 교훈이므로 시작 글은 열린 채로 둔다.
- * 답글이면 시작 글의 답글 수를 1 올린다(앱 백엔드의 replies 는 해결 글을 세지 않는다).
+ * 답글이면 시작 글의 답글 수를 1 올린다(앱 백엔드의 replies는 해결 글과 확인 응답을 세지 않는다).
  */
 export function addMessage(list: MessageView[], m: MessageView): MessageView[] {
   if (list.some((x) => x.id === m.id)) return list
@@ -26,7 +26,7 @@ export function addMessage(list: MessageView[], m: MessageView): MessageView[] {
     if (m.replyTo > 0 && m.replyTo !== m.id) {
       next = next.map((x) => (x.id === m.replyTo && !x.resolved ? { ...x, resolved: true } : x))
     }
-  } else if (m.id !== m.thread) {
+  } else if (m.kind !== 'ack' && m.id !== m.thread) {
     next = next.map((x) => (x.id === m.thread ? { ...x, replies: x.replies + 1 } : x))
   }
   return next
@@ -39,6 +39,26 @@ export function addMessage(list: MessageView[], m: MessageView): MessageView[] {
 export function isThreadResolved(root: Pick<MessageView, 'id' | 'resolved'> | undefined, items: MessageView[]): boolean {
   if (!root) return false
   return root.resolved || items.some((m) => m.kind === 'resolve' && m.replyTo === root.id)
+}
+
+/**
+ * 확인 응답(ack)을 원글 아래에 붙여 보여 주도록 나눈다. 원글이 목록에 있는 확인 응답은 acks로 옮기고,
+ * 원글이 목록에 없는 확인 응답(다른 방의 글, 불러오지 않은 옛 글)은 items에 남겨 따로 한 줄로 보여 준다.
+ */
+export function groupAcks(list: MessageView[]): { items: MessageView[]; acks: Map<number, MessageView[]> } {
+  const ids = new Set(list.map((m) => m.id))
+  const acks = new Map<number, MessageView[]>()
+  const items: MessageView[] = []
+  for (const m of list) {
+    if (m.kind === 'ack' && m.replyTo > 0 && ids.has(m.replyTo)) {
+      const group = acks.get(m.replyTo)
+      if (group) group.push(m)
+      else acks.set(m.replyTo, [m])
+    } else {
+      items.push(m)
+    }
+  }
+  return { items, acks }
 }
 
 /** 본문에서 비어 있지 않은 첫 줄 */

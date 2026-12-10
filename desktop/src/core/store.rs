@@ -47,6 +47,8 @@ pub const KIND_ANSWER: &str = "answer";
 pub const KIND_REPLY: &str = "reply";
 pub const KIND_LESSON: &str = "lesson";
 pub const KIND_RESOLVE: &str = "resolve";
+/// 받은 글에 대한 확인 응답(무엇을 할지 한 줄). 받는 쪽을 깨우지 않고 답글 수에도 넣지 않는다.
+pub const KIND_ACK: &str = "ack";
 /// 사용자 지시(앱에서만 만든다).
 pub const KIND_DIRECTIVE: &str = "directive";
 

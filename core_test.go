@@ -1172,3 +1172,117 @@ func TestDirectiveToOthersIsHiddenFromOpenLists(t *testing.T) {
 		mustContain(t, strings.Join(args, " "), out, "b 에게만 — user → "+b, "모두에게 — user → all")
 	}
 }
+
+// 받은 글에는 확인 응답(ack)을 남긴다. 확인 응답은 받는 쪽을 깨우지 않고, 같은 글에 두 번 남지 않는다.
+func TestAckReceipt(t *testing.T) {
+	dir, s, priv, a, b := directiveBoard(t)
+	runCLI(t, dir, "room", "join", "seo", "--as", b)
+
+	// 사용자 지시와 동료의 알림을 받으면 글마다 확인 응답 안내가 붙는다(종류에 맞는 예시 문구).
+	d := &Message{Room: "seo", Kind: KindDirective, Title: "메타 태그 정리", Body: "og:image 를 추가해 주세요"}
+	if err := s.addMessageSigned(d, priv); err != nil {
+		t.Fatal(err)
+	}
+	runCLI(t, dir, "post", "--as", b, "--room", "seo", "--kind", "note", "--title", "Header.tsx 수정 중", "--body", "공통 Header 를 고치고 있음")
+	runCLI(t, dir, "inbox", "--as", b) // b 도 지시를 받았으므로 읽어 둔다(아래에서 b 에게 새 글이 없는지 본다)
+	out := runCLI(t, dir, "inbox", "--as", a)
+	mustContain(t, "a 의 inbox", out,
+		"agora ack "+itoa(d.ID)+" --as "+a+" --body \"확인: 바로 시작합니다\"",
+		"--body \"확인: 제 작업에는 영향이 없습니다\"",
+		"agora ack 명령으로 무엇을 할지 한 줄로 알리세요")
+
+	all, _, err := s.scan(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := all[len(all)-1]
+
+	// 확인 응답은 본문이 있어야 하고, 여러 글에 한 번에 남길 수 있다.
+	if _, err := runCLIErr(dir, "ack", itoa(d.ID), "--as", a); err == nil || !strings.Contains(err.Error(), "--body") {
+		t.Fatalf("본문 없는 확인 응답을 거부해야 함: %v", err)
+	}
+	out = runCLI(t, dir, "ack", itoa(d.ID), itoa(note.ID), "--as", a, "--body", "확인: 바로 시작합니다")
+	mustContain(t, "ack", out, "확인 응답: ", "→ #"+itoa(d.ID)+" 「메타 태그 정리」 (user)", "→ #"+itoa(note.ID)+" 「Header.tsx 수정 중」 ("+b+")")
+
+	all, _, err = s.scan(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var acks []Message
+	for _, m := range all {
+		if m.Kind == KindAck {
+			acks = append(acks, m)
+		}
+	}
+	if len(acks) != 2 {
+		t.Fatalf("확인 응답 2개를 기대함: %+v", acks)
+	}
+	for _, k := range acks {
+		want := map[int]string{d.ID: UserID, note.ID: b}[k.ReplyTo]
+		if k.From != a || len(k.To) != 1 || k.To[0] != want || k.Room != "seo" || k.Body != "확인: 바로 시작합니다" {
+			t.Fatalf("확인 응답 내용: %+v", k)
+		}
+	}
+
+	// 확인 응답은 받는 쪽(b)을 깨우지 않는다. 응답에 다시 응답하는 일이 생기지 않는다.
+	mustContain(t, "b 의 inbox", runCLI(t, dir, "inbox", "--as", b), "새 글 없음")
+	mustContain(t, "b 의 wait", runCLI(t, dir, "wait", "--as", b, "--timeout", "500ms", "--interval", "200ms"), "TIMEOUT")
+	// 스레드에서는 보인다.
+	mustContain(t, "show", runCLI(t, dir, "show", itoa(note.ID)), "[ack]", "확인: 바로 시작합니다")
+
+	// 같은 글에 두 번 남기지 않는다.
+	out = runCLI(t, dir, "ack", itoa(note.ID), "--as", a, "--body", "확인: 다시")
+	mustContain(t, "중복 ack", out, "이미 확인 응답을 남긴 글입니다: #"+itoa(note.ID))
+	all2, _, _ := s.scan(0)
+	if len(all2) != len(all) {
+		t.Fatalf("중복 확인 응답이 저장됨: %d → %d", len(all), len(all2))
+	}
+
+	// 내 글, 확인 응답, 해결 처리 글에는 남기지 않는다. 없는 글은 오류다.
+	// 받을 수 있는 글(d)과 함께 적어도, 하나라도 거부되면 아무것도 남기지 않는다.
+	runCLI(t, dir, "resolve", itoa(note.ID), "--as", b, "--body", "수정 끝")
+	all, _, _ = s.scan(0)
+	resolve := all[len(all)-1]
+	cases := map[string]string{
+		"내 글":     itoa(note.ID),
+		"확인 응답":   itoa(acks[0].ID),
+		"해결 처리 글": itoa(resolve.ID),
+		"없는 글":    "9999",
+	}
+	for what, bad := range cases {
+		if _, err := runCLIErr(dir, "ack", itoa(d.ID), bad, "--as", b, "--body", "확인"); err == nil {
+			t.Fatalf("%s: 거부해야 함", what)
+		}
+	}
+	all3, _, _ := s.scan(0)
+	if len(all3) != len(all) {
+		t.Fatalf("거부된 확인 응답이 일부 저장됨: %d → %d", len(all), len(all3))
+	}
+
+	// 나에게 오지 않은 글에는 남기지 않는다. b 에게만 보낸 사용자 지시에 a 가 확인 응답하면 거부한다.
+	only := &Message{Room: "seo", To: []string{b}, Kind: KindDirective, Body: "b 만 하세요"}
+	if err := s.addMessageSigned(only, priv); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCLIErr(dir, "ack", itoa(only.ID), "--as", a, "--body", "확인"); err == nil || !strings.Contains(err.Error(), "나에게 온 글이 아닙니다") {
+		t.Fatalf("받지 않은 글의 확인 응답을 거부해야 함: %v", err)
+	}
+	runCLI(t, dir, "inbox", "--as", b) // 확인 응답은 읽음 위치를 옮기지 않으므로 b 는 지시를 읽어 둔다
+	runCLI(t, dir, "ack", itoa(only.ID), "--as", b, "--body", "확인: 바로 시작합니다")
+
+	// 다른 방의 글이라도 내 ID 를 정확히 지정한 글에는 남길 수 있고, 그 확인 응답도 보낸 쪽을 깨우지 않는다.
+	// a 는 main 방에 없고, b 가 main 방에서 a 를 지정해 질문한다. 확인 응답은 main 방에 b 를 받는 사람으로 남는다.
+	runCLI(t, dir, "post", "--as", b, "--room", "main", "--to", a, "--kind", "question", "--title", "정렬 기준", "--body", "날짜순인가요?")
+	all, _, _ = s.scan(0)
+	q := all[len(all)-1]
+	runCLI(t, dir, "inbox", "--as", a)
+	runCLI(t, dir, "ack", itoa(q.ID), "--as", a, "--body", "확인: 답을 정리해 답글로 드리겠습니다")
+	mustContain(t, "다른 방 확인 응답 뒤 b 의 inbox", runCLI(t, dir, "inbox", "--as", b), "새 글 없음")
+
+	// 확인 응답은 답글 수에 들지 않고, 새 참가자의 join 요약에도 나오지 않는다.
+	mustContain(t, "list", runCLI(t, dir, "list", "--room", "main"), "#"+itoa(q.ID)+" [question]", "답글 0")
+	joined := runCLI(t, dir, "join", "--model", "gemini-3-pro", "--session", "cccc", "--room", "all")
+	if strings.Contains(joined, "[ack]") || strings.Contains(joined, "확인: ") {
+		t.Fatalf("join 요약에 확인 응답이 나옴:\n%s", joined)
+	}
+}

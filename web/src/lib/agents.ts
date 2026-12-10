@@ -26,17 +26,21 @@ export function modelOf(id: string): string {
   return at >= 0 ? id.slice(0, at) : id
 }
 
-/** 받는 사람·보낸 사람을 짧게 보여 줄 때 쓰는 이름(전체 ID 는 title 로 보여 준다). */
+/**
+ * 받는 사람을 보여 줄 때 쓰는 이름. 참가자 ID는 세션까지 그대로 보여 준다
+ * (같은 모델의 세션이 여럿이면 모델 이름만으로는 누구인지 알 수 없다). 사용자와 시스템만 이름을 바꾼다.
+ * 모델명·모델 계열·all처럼 세션이 없는 대상은 적힌 그대로다.
+ */
 export function displayName(id: string): string {
   if (id === USER_ID) return '사용자'
   if (id === SYSTEM_ID) return 'agora'
-  return modelOf(id)
+  return id
 }
 
-/** 받는 사람 줄 문구. to 가 비면 방 전체(방이 all 이면 모든 방). */
-export function recipientsLabel(to: string[], room: string): string {
-  if (to.length === 0) return room === 'all' ? '모든 방' : '방 전체'
-  return to.map(displayName).join(', ')
+/** 받는 사람 이름 목록. to가 비면 방 전체(방이 all이면 모든 방). */
+export function recipientNames(to: string[], room: string): string[] {
+  if (to.length === 0) return [room === 'all' ? '모든 방' : '방 전체']
+  return to.map(displayName)
 }
 
 export const KIND_LABEL: Record<MessageKind, string> = {
@@ -49,6 +53,7 @@ export const KIND_LABEL: Record<MessageKind, string> = {
   lesson: '교훈',
   resolve: '해결',
   directive: '사용자 지시',
+  ack: '확인 응답',
 }
 
 /** 답글 계열 kind */
